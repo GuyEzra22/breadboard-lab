@@ -155,27 +155,23 @@ export function findPlacement(
   ignoreId?: string,
   maxDistance = SNAP_DISTANCE,
 ): Placement {
-  const tryAt = (firstLeg: Point): Placement & { overHoles: boolean } => {
+  const tryAt = (firstLeg: Point) => {
     const points = shifted(offsets, firstLeg);
     const ids = points.map(({ x, z }) => holeAt(x, z)?.id);
     const problem = placementProblem(items, find, def, ids, rot, ignoreId);
-    return {
-      points,
-      holes: problem ? null : (ids as string[]),
-      problem,
-      overHoles: ids.every(Boolean),
-    };
+    const placement: Placement = { points, holes: problem ? null : (ids as string[]), problem };
+    return { placement, isOverHoles: ids.every(Boolean) };
   };
 
   const nearest = snapToGrid(wanted);
   let bestFailure: Placement | undefined;
   for (const firstLeg of gridAround(nearest, wanted, maxDistance)) {
-    const placement = tryAt(firstLeg);
+    const { placement, isOverHoles } = tryAt(firstLeg);
     if (placement.holes) return placement;
     // "There is already a leg there" says more than "not over a hole".
-    if (placement.overHoles) bestFailure ??= placement;
+    if (isOverHoles) bestFailure ??= placement;
   }
-  return bestFailure ?? tryAt(nearest);
+  return bestFailure ?? tryAt(nearest).placement;
 }
 
 /** Grid positions within reach of `wanted`, nearest first. */

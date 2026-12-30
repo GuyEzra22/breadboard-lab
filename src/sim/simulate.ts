@@ -59,7 +59,7 @@ export function simulate(
   const volts = (loc: string) => (solution.ok ? (solution.volts.get(nodeOf(loc)) ?? null) : null);
 
   const readings = new Map<string, Reading>();
-  const warnings = boardWarnings(items, find, split);
+  const partWarnings: Warning[] = [];
   const flows: Flow[] = [];
   if (solution.ok) {
     const conductors = new Set(parts.filter(part => part.model.conductor).map(p => p.item.id));
@@ -82,7 +82,7 @@ export function simulate(
       const found = part.model.warnings?.(part.input, answers, readings.get(id)!) ?? [];
       for (const { blamesConductors, ...warning } of found) {
         const blamed = blamesConductors ? shortPath() : [];
-        warnings.push({
+        partWarnings.push({
           ...warning,
           id: `${id}/${warning.id}`,
           items: blamed.length ? blamed : [id],
@@ -93,7 +93,9 @@ export function simulate(
     flows.push(...stripFlows(parts, solution, items, find, split));
   }
 
-  return { ok: solution.ok, volts, readings, flows, warnings: tidyWarnings(warnings) };
+  // What really happens now, like a short circuit, comes before what is only connected in a wrong way.
+  const warnings = tidyWarnings([...partWarnings, ...boardWarnings(items, find, split)]);
+  return { ok: solution.ok, volts, readings, flows, warnings };
 }
 
 function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {

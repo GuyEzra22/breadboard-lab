@@ -137,6 +137,18 @@ describe('warnings', () => {
       'The power module is the wrong way round',
     );
   });
+  it('names a short circuit before milder problems', () => {
+    const { warnings } = run([
+      module({ back: '3.3' }),
+      battery,
+      I('join', 'jumper-wires', ['F+20', 'B+20']),
+      I('short', 'jumper-wires', ['F+30', 'F-30']),
+    ]);
+    expect(warnings.map(warning => warning.title).slice(0, 2)).toEqual([
+      'Short circuit',
+      'Two different voltages are joined',
+    ]);
+  });
   it('both legs on the same metal', () =>
     expect(titles([I('r', 'resistor-220', ['F+20', 'F+26'])])).toEqual([
       'Both legs of the resistor 220 ohm are joined',
