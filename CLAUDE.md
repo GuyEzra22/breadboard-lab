@@ -1,0 +1,48 @@
+# Breadboard Lab
+
+A local 3D breadboard simulator with the parts one person really owns. The user is a software developer and a complete beginner in electronics.
+
+## Rules
+
+- **App text** uses simple words, US spelling, and says what to do next. Explain an electronics word the first time it appears.
+- **Electrical values** (pinouts, voltages, limits) come from a datasheet. When you can't confirm one, put it in the part's `info.check`, which the app shows as "Check your part".
+- **Honesty**: a part without a model says it isn't simulated. When the solver finds no answer, the app says so and shows no numbers.
+- **Layers**: `src/board` and `src/sim` are plain logic with unit tests. three.js stays in `src/view`, and the DOM in `src/ui`.
+- **A new part** is new files only: see "Adding a part" in `README.md`. If core code has to change for it, that is a design question to raise first.
+- **Comments** give the reason behind a line or explain electronics. Names carry the rest.
+
+## Phases
+
+Phases 1 (building) and 2 (simulation) are done. Stop after each phase, so the user can try it.
+
+- **Phase 3**: diodes, transistor, potentiometer, photoresistor, thermistor, buzzers, RGB LED.
+- **Phase 4**: capacitors over time, 74HC595, 4N35, and a form for adding your own part.
+- **Later**: XIAO ESP32S3, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
+
+A part that waits for its phase has `comingIn` in its file.
+
+## Workflow
+
+- One branch and one pull request per change. The user pushes, opens and merges: stop after committing, and give them the commands and the pull request text.
+- `npm run check` passes before every commit. For anything visible, also try it in the running app.
+- The repository is public. Keep personal details out of files and commits.
+
+## Gotchas
+
+- Lint with oxlint. typescript-eslint doesn't support TypeScript 7 yet.
+- Units in the code are hole pitches: 1 = 2.54 mm. x runs along the board, z points to the front.
+- `window.bbl` (dev only) holds `app`, `scene` and `act` for browser checks. `bbl.scene.screenOf('a15')` gives a hole's place on the screen.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub issues, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `docs/adr/` at the root. See `docs/agents/domain.md`.

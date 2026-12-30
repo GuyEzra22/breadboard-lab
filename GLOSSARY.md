@@ -1,0 +1,99 @@
+# Breadboard Lab
+
+A bench on the screen where one person builds circuits from the parts they really own, and sees how those circuits behave. These are the words the project uses for the board, the parts and the behavior.
+
+## Language
+
+### The board
+
+**Hole**:
+One place on the breadboard where a leg can go. It has a name like `a15` or `F+10`.
+_Avoid_: pin, slot, tie point
+
+**Strip**:
+One piece of metal inside the board that joins the holes above it.
+_Avoid_: row, bus, node
+
+**Rail**:
+One of the four long strips along the edges, for power. Named by side and sign: front +, front −, back +, back −.
+_Avoid_: power bus, power line
+
+**Split rails**:
+A board whose rails have a gap halfway, so each rail is two strips.
+
+**Net**:
+All the strips joined into one piece of metal by wires and by parts that join their own legs.
+_Avoid_: trace, group
+
+### Parts
+
+**Part**:
+A kind of thing in the kit, like "220 ohm resistor".
+_Avoid_: component, device
+
+**Item**:
+One part placed in a circuit. Two red LEDs on the board are two items of one part.
+_Avoid_: instance, placed component
+
+**Kit**:
+All the parts the person owns, and how many of each.
+_Avoid_: inventory, stock
+
+**Leg**:
+A metal end of a part that plugs into something. The ends of a wire are legs too.
+_Avoid_: pin (in the code, `pins` lists a part's legs), lead, terminal
+
+**Post**:
+A place on a part where something else plugs in: a metal pin, or the jack for a plug.
+_Avoid_: connector, header pin
+
+**Loc**:
+The place a leg is in: either a hole or a post.
+_Avoid_: location, position (a position is a point in space)
+
+**Join**:
+Two legs or posts of one part that are the same metal inside it.
+
+**Loose**:
+An item with every leg in a hole, so it can be moved or turned as a whole.
+
+### Behavior
+
+**Circuit**:
+A named set of items that is saved together.
+_Avoid_: project, design, board
+
+**Model**:
+The rules for how one kind of part behaves electrically.
+_Avoid_: simulator, driver
+
+**Reading**:
+What the simulation found for one item: its current, its voltage, and how bright it is.
+_Avoid_: result, measurement
+
+**Flow**:
+Current moving along something you can see. It is drawn as yellow dots.
+
+**Warning**:
+A plain-word message about a mistake. "Danger" means a real part would break or get hot. "Watch" means the circuit won't do what you expect.
+_Avoid_: error, alert
+
+**Conductor**:
+An item that only passes current on, like a wire or a pressed button. Conductors get the blame in a short circuit.
+
+### The bench
+
+**Bin**:
+The box in the tray that holds one part.
+_Avoid_: card, tile
+
+**Ghost**:
+The see-through part that shows where the thing in your hand would go.
+_Avoid_: preview
+
+**Hologram**:
+The green outline that shows where the guide wants a part.
+
+**Guide**:
+The step-by-step first build.
+_Avoid_: tutorial, onboarding
