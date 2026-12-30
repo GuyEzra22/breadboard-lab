@@ -5,93 +5,194 @@ import type { App } from './app';
 import { $, el } from './dom';
 import type { Interaction } from './interaction';
 
-const W = 284, H = 208;
+const PICTURE = { width: 284, height: 208 };
+const BIGGEST_PILE = 16;
+/** Piles drawn right at the start. The others follow one per frame, so the 3D view never stutters. */
+const PILES_AT_START = 9;
+const DRAG_DISTANCE = 6;
+
+interface Bin {
+  def: PartDef;
+  button: HTMLButtonElement;
+  count: HTMLElement;
+  canvas: HTMLCanvasElement;
+  pileSize: number;
+}
 
 export function tray(app: App, act: Interaction) {
-  const list = $('list'), search = $<HTMLInputElement>('search'), jump = $('jump');
-  const categories = [...new Set(PARTS.map(p => p.category))];
-  const waiting = new Map<string, () => void>();
-  const bins = PARTS.map(def => {
-    const count = el('span', { className: 'left' }), canvas = el('canvas', { width: W, height: H });
-    const b = el('button', { className: def.comingIn ? 'bin soon' : 'bin', title: def.name });
-    b.dataset.part = def.id;
-    if (def.comingIn) { count.textContent = `Coming in phase ${def.comingIn}`; b.append(def.name, count); }
-    else b.append(canvas, el('span', { className: 'strip' }, el('span', { className: 'name', textContent: def.name.replace(/^Resistor (.*)$/, '$1') }), count));
-    return { def, b, count, canvas, drawnFor: -1 };
+  const list = $('list');
+  const search = $<HTMLInputElement>('search');
+  const bins = PARTS.map(makeBin);
+  const noMatch = el('p', {
+    className: 'empty',
+    textContent: 'No parts match. Try a shorter word.',
+    hidden: true,
   });
-  const empty = el('p', { className: 'empty', textContent: 'No parts match. Try a shorter word.', hidden: true });
-  list.append(...bins.map(x => x.b), empty);
+  list.append(...bins.map(bin => bin.button), noMatch);
 
-  const jumps = categories.map(c => el('button', { textContent: c, onclick: () => {
-    search.value = ''; filter();
-    const first = bins.find(x => x.def.category === c)!.b;
-    list.scrollTo({ left: first.offsetLeft - 16, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
-  } }));
-  jump.append(...jumps);
+  // ---------- counts and piles
+  const waitingPiles = new Map<Bin, number>();
 
-  function where() {
-    const edge = list.scrollLeft + 60, end = list.scrollLeft + list.clientWidth >= list.scrollWidth - 4;
-    const shown = bins.filter(x => !x.b.hidden);
-    const now = (end && list.scrollLeft > 0 ? shown.at(-1) : shown.filter(x => x.b.offsetLeft <= edge).at(-1) ?? shown[0])?.def.category;
-    jumps.forEach((j, i) => j.setAttribute('aria-current', String(categories[i] === now)));
+  function updateCounts() {
+    for (const bin of bins) {
+      const { def, button } = bin;
+      if (def.comingIn) continue;
+      const left = app.countLeft(def);
+      bin.count.textContent = countText(def, left);
+      button.classList.toggle('none', left <= 0);
+      button.classList.toggle('sel', app.selection?.type === 'part' && app.selection.id === def.id);
+      const pileSize = Math.min(BIGGEST_PILE, Math.max(0, left));
+      if (pileSize !== bin.pileSize) waitingPiles.set(bin, pileSize);
+    }
+  }
+  function drawPiles(limit: number) {
+    for (const [bin, pileSize] of [...waitingPiles].slice(0, limit)) {
+      waitingPiles.delete(bin);
+      bin.pileSize = pileSize;
+      app.studio.pile(bin.def, pileSize || 1, bin.canvas, PICTURE);
+    }
+  }
+  function drawWaitingPiles() {
+    drawPiles(1);
+    requestAnimationFrame(drawWaitingPiles);
+  }
+
+  // ---------- search and categories
+  const categories = [...new Set(PARTS.map(def => def.category))];
+  const categoryButtons = categories.map(category =>
+    el('button', {
+      textContent: category,
+      onclick: () => {
+        clearSearch();
+        const first = bins.find(bin => bin.def.category === category)!;
+        scrollTo(first.button.offsetLeft - 16);
+      },
+    }),
+  );
+  $('jump').append(...categoryButtons);
+
+  function scrollTo(left: number) {
+    const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
+    list.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' });
+  }
+  function clearSearch() {
+    search.value = '';
+    filter();
   }
   function filter() {
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
-    let last = '';
-    for (const { def, b } of bins) {
-      b.hidden = !words.every(w => `${def.name} ${def.category} ${def.keywords ?? ''}`.toLowerCase().includes(w));
-      b.classList.toggle('start', !b.hidden && !!last && def.category !== last);
-      if (!b.hidden) last = def.category;
+    let lastCategory = '';
+    for (const { def, button } of bins) {
+      const text = `${def.name} ${def.category} ${def.keywords ?? ''}`.toLowerCase();
+      button.hidden = !words.every(word => text.includes(word));
+      if (button.hidden) continue;
+      button.classList.toggle('start', !!lastCategory && def.category !== lastCategory);
+      lastCategory = def.category;
     }
-    empty.hidden = bins.some(x => !x.b.hidden);
-    where();
+    noMatch.hidden = bins.some(bin => !bin.button.hidden);
+    markCategory();
   }
-  function draw() {
-    for (const x of bins) {
-      const { def } = x;
-      if (def.comingIn) continue;
-      const left = app.left(def);
-      x.count.textContent = def.owned === false && left > 0 ? 'to buy' : left < 0 ? `${-left} too many` : left === 0 ? 'none left' : `${left} left`;
-      x.b.classList.toggle('none', left <= 0);
-      x.b.classList.toggle('sel', app.selection?.type === 'part' && app.selection.id === def.id);
-      const shown = Math.min(16, Math.max(0, left));
-      if (shown !== x.drawnFor) waiting.set(def.id, () => { x.drawnFor = shown; app.studio.pile(def, shown || 1, x.canvas, W, H); });
-    }
+
+  /** Marks the category the tray is scrolled to. */
+  function markCategory() {
+    const shown = bins.filter(bin => !bin.button.hidden);
+    const passed = shown.filter(bin => bin.button.offsetLeft <= list.scrollLeft + 60);
+    const isAtEnd =
+      list.scrollLeft > 0 && list.scrollLeft + list.clientWidth >= list.scrollWidth - 4;
+    const current = isAtEnd ? shown.at(-1) : (passed.at(-1) ?? shown[0]);
+    categoryButtons.forEach((button, i) =>
+      button.setAttribute('aria-current', String(categories[i] === current?.def.category)),
+    );
   }
-  /** Draws a few waiting piles each frame, so the 3D view never stutters. */
-  function work(limit = 1) { for (const [id, job] of [...waiting].slice(0, limit)) { waiting.delete(id); job(); } }
-  (function loop() { if (waiting.size) work(); requestAnimationFrame(loop); })();
 
-  // Drag a part out of its bin, or click the bin to read about it.
-  let press: { def: PartDef; x: number; y: number } | null = null, dragged = false;
-  const at = (t: EventTarget | null) => bins.find(x => x.b === (t as HTMLElement).closest?.('.bin'));
-  list.addEventListener('pointerdown', e => {
-    const x = at(e.target); dragged = false;
-    if (x && e.button === 0 && !x.def.comingIn) press = { def: x.def, x: e.clientX, y: e.clientY };
-  });
-  addEventListener('pointermove', e => {
-    if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
-    const { def } = press; press = null; dragged = true;
-    act.carry(def, true, bins.find(x => x.def === def)!.canvas);
-  });
-  addEventListener('pointerup', () => { press = null; });
-  list.addEventListener('click', e => {
-    const x = at(e.target);
-    if (!x || dragged) return;
-    app.sound.play('tap'); act.cancel(); app.select({ type: 'part', id: x.def.id });
-  });
-  list.addEventListener('dblclick', e => { const x = at(e.target); if (x) act.carry(x.def, false); });
-  list.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { list.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-  list.addEventListener('scroll', where, { passive: true });
-  search.oninput = () => { list.scrollLeft = 0; filter(); };
+  // ---------- mouse: drag a part out of its bin, or click the bin to read about it
+  let pressed: { bin: Bin; x: number; y: number } | null = null;
+  let wasDragged = false;
+  const binUnder = (event: Event) =>
+    bins.find(bin => bin.button === (event.target as HTMLElement).closest('.bin'));
 
-  app.onChange(draw); draw(); work(9); filter();
+  list.addEventListener('pointerdown', event => {
+    const bin = binUnder(event);
+    wasDragged = false;
+    if (bin && event.button === 0 && !bin.def.comingIn)
+      pressed = { bin, x: event.clientX, y: event.clientY };
+  });
+  addEventListener('pointermove', event => {
+    if (!pressed) return;
+    const { bin, x, y } = pressed;
+    if (Math.hypot(event.clientX - x, event.clientY - y) < DRAG_DISTANCE) return;
+    pressed = null;
+    wasDragged = true;
+    act.carry(bin.def, true, true);
+  });
+  addEventListener('pointerup', () => {
+    pressed = null;
+  });
+  list.addEventListener('click', event => {
+    const bin = binUnder(event);
+    if (!bin || wasDragged) return;
+    app.sound.play('tap');
+    act.cancel();
+    app.select({ type: 'part', id: bin.def.id });
+  });
+  list.addEventListener('dblclick', event => {
+    const bin = binUnder(event);
+    if (bin) act.carry(bin.def, false);
+  });
+  list.addEventListener(
+    'wheel',
+    event => {
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      list.scrollLeft += event.deltaY;
+      event.preventDefault();
+    },
+    { passive: false },
+  );
+  list.addEventListener('scroll', markCategory, { passive: true });
+  search.oninput = () => {
+    list.scrollLeft = 0;
+    filter();
+  };
+
+  app.onChange(updateCounts);
+  updateCounts();
+  drawPiles(PILES_AT_START);
+  drawWaitingPiles();
+  filter();
+
   return {
     /** Points at the bin the guide wants next. */
     point(partId: string | null) {
-      for (const x of bins) x.b.classList.toggle('next', x.def.id === partId);
-      const x = bins.find(x => x.def.id === partId);
-      if (x) { search.value = ''; filter(); list.scrollTo({ left: x.b.offsetLeft - list.clientWidth / 2 + 70, behavior: 'smooth' }); }
+      for (const { button, def } of bins) button.classList.toggle('next', def.id === partId);
+      const bin = bins.find(({ def }) => def.id === partId);
+      if (!bin) return;
+      clearSearch();
+      scrollTo(bin.button.offsetLeft - list.clientWidth / 2 + 70);
     },
   };
+}
+export type Tray = ReturnType<typeof tray>;
+
+function makeBin(def: PartDef): Bin {
+  const count = el('span', { className: 'left' });
+  const canvas = el('canvas', PICTURE);
+  const button = el('button', { className: def.comingIn ? 'bin soon' : 'bin', title: def.name });
+  button.dataset.part = def.id;
+  if (def.comingIn) {
+    count.textContent = `Coming in phase ${def.comingIn}`;
+    button.append(def.name, count);
+  } else {
+    const name = el('span', {
+      className: 'name',
+      textContent: def.name.replace(/^Resistor /, ''),
+    });
+    button.append(canvas, el('span', { className: 'strip' }, name, count));
+  }
+  return { def, button, count, canvas, pileSize: -1 };
+}
+
+function countText(def: PartDef, left: number): string {
+  if (def.owned === false && left > 0) return 'to buy';
+  if (left < 0) return `${-left} too many`;
+  return left === 0 ? 'none left' : `${left} left`;
 }

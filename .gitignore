@@ -1,3 +1,15 @@
+# Installed and built
 node_modules/
 dist/
+coverage/
+
+# Local only
 *.log
+*.tsbuildinfo
+.env*
+.DS_Store
+.scratch/
+.claude/settings.local.json
+
+# Written by a VS Code extension, not by this project
+.github/modernize/

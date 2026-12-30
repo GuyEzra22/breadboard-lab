@@ -1,43 +1,75 @@
+import { WIRE_COLORS } from '../parts/wire-colors';
 import { icon } from './icons';
-export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+  document.getElementById(id) as T;
 
 /** Makes an element. Text is always set as text, never as HTML, because names can come from imported files. */
 export function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]
+  tag: K,
+  props: Partial<HTMLElementTagNameMap[K]> = {},
+  ...children: (Node | string)[]
 ): HTMLElementTagNameMap[K] {
-  const e = Object.assign(document.createElement(tag), props);
-  e.append(...children);
-  return e;
-}
-export function key(iconName: string, label: string, onclick: () => void, className = '', title = '') {
-  return el('button', { onclick, className, title }, icon(iconName), label);
-}
-export function closeKey(onclick: () => void) {
-  const b = el('button', { className: 'close', onclick, title: 'Close' }, icon('close'));
-  b.setAttribute('aria-label', 'Close');
-  return b;
+  const element = Object.assign(document.createElement(tag), props);
+  element.append(...children);
+  return element;
 }
 
-let timer = 0;
+export const row = (...children: (Node | string)[]) => el('div', { className: 'row' }, ...children);
+export const spacer = () => el('span', { className: 'grow' });
+export const titled = (title: string, ...content: (Node | string)[]) =>
+  el('div', {}, el('h3', { textContent: title }), ...content);
+export const paragraph = (title: string, text: string) =>
+  titled(title, el('p', { textContent: text }));
+
+export const capitalized = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+
+interface IconButton {
+  icon: string;
+  label: string;
+  onclick(): void;
+  className?: string;
+  title?: string;
+}
+export const iconButton = ({
+  icon: name,
+  label,
+  onclick,
+  className = '',
+  title = '',
+}: IconButton) => el('button', { onclick, className, title }, icon(name), label);
+
+export function closeButton(onclick: () => void) {
+  const button = el('button', { className: 'close', onclick, title: 'Close' }, icon('close'));
+  button.setAttribute('aria-label', 'Close');
+  return button;
+}
+
+/** Closes a dialog when the person clicks outside it. */
+export function closeOnBackdrop(dialog: HTMLDialogElement) {
+  dialog.onclick = event => {
+    if (event.target === dialog) dialog.close();
+  };
+}
+
+let toastTimer = 0;
 export function toast(text: string, ms = 4500) {
-  const t = $('toast');
-  t.textContent = text; t.hidden = false;
-  clearTimeout(timer);
-  timer = window.setTimeout(() => { t.hidden = true; }, ms);
+  const box = $('toast');
+  box.textContent = text;
+  box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(hideToast, ms);
+}
+export function hideToast() {
+  $('toast').hidden = true;
 }
 
-export function hideToast() { $('toast').hidden = true; }
-
-export const WIRE_COLORS: [name: string, color: string][] = [
-  ['Red', '#d92b2b'], ['Black', '#17191b'], ['Blue', '#2456c8'], ['Green', '#1f9a45'],
-  ['Yellow', '#f2c21b'], ['Orange', '#f07818'], ['White', '#f0f0ec'], ['Purple', '#7d3cb5'],
-];
 export function swatches(current: string, pick: (color: string) => void) {
   return WIRE_COLORS.map(([name, color]) => {
-    const b = el('button', { className: 'swatch', title: name, onclick: () => pick(color) });
-    b.style.background = color;
-    b.setAttribute('aria-label', `${name} wire`);
-    b.setAttribute('aria-pressed', String(color === current));
-    return b;
+    const button = el('button', { className: 'swatch', title: name, onclick: () => pick(color) });
+    button.style.background = color;
+    button.setAttribute('aria-label', `${name} wire`);
+    button.setAttribute('aria-pressed', String(color === current));
+    return button;
   });
 }

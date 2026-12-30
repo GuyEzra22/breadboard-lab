@@ -1,46 +1,92 @@
 // Problems you can see from how things are connected, even before current flows.
 import type { FindPart, Item } from '../board/circuit';
 import { links, metalOf } from '../board/connect';
-import { postLoc } from '../board/locate';
+import { legLoc, postLoc } from '../board/locate';
+import { Groups } from './groups';
 import type { Warning } from './model';
 
-/** Joins metal into groups through wires, and optionally as if every button were pressed. */
-function groups(items: Item[], find: FindPart, split: boolean, pressAll: boolean) {
-  const parent = new Map<string, string>();
-  const root = (n: string): string => { const p = parent.get(n) ?? n; return p === n ? n : root(p); };
-  const metal = (loc: string) => metalOf(loc, items, find, split);
-  for (const l of links(items, find)) parent.set(root(metal(l.a)), root(metal(l.b)));
-  if (pressAll) for (const i of items) if (find(i.part)?.sim?.model === 'button') parent.set(root(metal(i.holes[0]!)), root(metal(i.holes[2]!)));
-  return (loc: string) => root(metal(loc));
-}
-
 export function boardWarnings(items: Item[], find: FindPart, split: boolean): Warning[] {
-  const out: Warning[] = [], now = groups(items, find, split, false), pressed = groups(items, find, split, true);
-  const modules = items.filter(i => find(i.part)?.sim?.model === 'power-module');
-  const plus = new Set(modules.flatMap(m => [...(m.props.front !== 'off' ? [m.holes[0]!] : []), ...(m.props.back !== 'off' ? [m.holes[6]!] : []), postLoc(m.id, '5V-1'), postLoc(m.id, '3V-1')]).map(pressed));
-  const minus = new Set(modules.map(m => pressed(postLoc(m.id, 'in-'))));
+  const metal = (loc: string) => metalOf(loc, items, find, split);
+  const modelOf = (item: Item) => find(item.part)?.sim?.model;
+  const leg = (item: Item, pinId: string) => legLoc(item, find(item.part)!, pinId)!;
+  const modules = items.filter(item => modelOf(item) === 'power-module');
 
-  for (const i of items) {
-    const def = find(i.part)!;
-    if (def.legs === 'bendy' && now(i.holes[0]!) === now(i.holes[1]!))
-      out.push({ id: `${i.id}/bypass`, level: 'watch', title: `Both legs of the ${def.name.toLowerCase().replace('led', 'LED')} are joined`,
-        text: 'They touch the same piece of metal, so electricity goes around the part and it does nothing. Move one leg to another column.', items: [i.id] });
-    else if (def.sim?.model === 'led') {
-      const [a, b] = [pressed(i.holes[0]!), pressed(i.holes[1]!)];
-      if (a !== b && (plus.has(a) && minus.has(b) || plus.has(b) && minus.has(a)))
-        out.push({ id: `${i.id}/bare`, level: 'danger', title: 'LED without a resistor',
-          text: 'Nothing limits the current through this LED, so a real one can burn out. Put a 220 ohm resistor in line with it.', items: [i.id] });
+  const wired = new Groups();
+  for (const link of links(items, find)) wired.join(metal(link.a), metal(link.b));
+  const joined = (a: string, b: string) => wired.find(metal(a)) === wired.find(metal(b));
+
+  /** Both legs in the same metal: the part does nothing. */
+  function bypassed(): Warning[] {
+    return items
+      .filter(item => find(item.part)!.legs === 'bendy' && joined(item.holes[0]!, item.holes[1]!))
+      .map(item => ({
+        id: `${item.id}/bypass`,
+        level: 'watch',
+        title: `Both legs of the ${partName(item, find)} are joined`,
+        text: 'They touch the same piece of metal, so electricity goes around the part and it does nothing. Move one leg to another column.',
+        items: [item.id],
+      }));
+  }
+
+  /** An LED straight between + and −, now or once a button is pressed. */
+  function withoutResistor(): Warning[] {
+    const pressed = new Groups();
+    for (const link of links(items, find)) pressed.join(metal(link.a), metal(link.b));
+    for (const item of items)
+      if (modelOf(item) === 'button') pressed.join(metal(leg(item, 'A1')), metal(leg(item, 'B1')));
+    const groupOf = (loc: string) => pressed.find(metal(loc));
+
+    const plus = new Set<string>();
+    const minus = new Set<string>();
+    for (const module of modules) {
+      plus.add(groupOf(postLoc(module.id, '5V-1')));
+      plus.add(groupOf(postLoc(module.id, '3V-1')));
+      minus.add(groupOf(postLoc(module.id, 'in-')));
     }
+
+    return items
+      .filter(item => {
+        if (modelOf(item) !== 'led') return false;
+        const [a, b] = [groupOf(leg(item, '+')), groupOf(leg(item, '-'))];
+        return a !== b && ((plus.has(a) && minus.has(b)) || (plus.has(b) && minus.has(a)));
+      })
+      .map(item => ({
+        id: `${item.id}/bare`,
+        level: 'danger',
+        title: 'LED without a resistor',
+        text: 'Nothing limits the current through this LED, so a real one can burn out. Put a 220 ohm resistor in line with it.',
+        items: [item.id],
+        explains: [`${item.id}/burn`, `${item.id}/strong`],
+      }));
   }
-  for (const m of modules) {
-    const at = (h: string) => metalOf(h, items, find, split);
-    if (/^[FB]-/.test(at(m.holes[0]!)))
-      out.push({ id: `${m.id}/swapped`, level: 'danger', title: 'The power module is the wrong way round',
-        text: 'Its + legs are in the − rails, so + and − are swapped on the whole board. Move it to the other end of the board, or turn it.', items: [m.id] });
-    // 5V and 3.3V joined together.
-    if (now(postLoc(m.id, '5V-1')) === now(postLoc(m.id, '3V-1')))
-      out.push({ id: `${m.id}/mixed`, level: 'danger', title: 'Two different voltages are joined',
-        text: 'A wire joins 5V to 3.3V. Parts made for 3.3V can break. Set both yellow jumpers to the same voltage, or take out the wire.', items: [m.id] });
+
+  function moduleReversed(): Warning[] {
+    const isMinusRail = (strip: string) => /^[FB]-/.test(strip);
+    return modules
+      .filter(module => isMinusRail(metal(leg(module, 'F+1'))))
+      .map(module => ({
+        id: `${module.id}/swapped`,
+        level: 'danger',
+        title: 'The power module is the wrong way round',
+        text: 'Its + legs are in the − rails, so + and − are swapped on the whole board. Move it to the other end of the board, or turn it.',
+        items: [module.id],
+      }));
   }
-  return out;
+
+  function voltagesJoined(): Warning[] {
+    return modules
+      .filter(module => joined(postLoc(module.id, '5V-1'), postLoc(module.id, '3V-1')))
+      .map(module => ({
+        id: `${module.id}/mixed`,
+        level: 'danger',
+        title: 'Two different voltages are joined',
+        text: 'A wire joins 5V to 3.3V. Parts made for 3.3V can break. Set both yellow jumpers to the same voltage, or take out the wire.',
+        items: [module.id],
+      }));
+  }
+
+  return [...bypassed(), ...withoutResistor(), ...moduleReversed(), ...voltagesJoined()];
 }
+
+const partName = (item: Item, find: FindPart) =>
+  find(item.part)!.name.toLowerCase().replace('led', 'LED');

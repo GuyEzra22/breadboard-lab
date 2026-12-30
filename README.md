@@ -1,28 +1,57 @@
 # Breadboard Lab
 
-A 3D breadboard you can build circuits on. Runs on your own computer.
+Build circuits on a 3D breadboard and see how they behave: voltages, current, lit LEDs, and warnings in plain words when something would burn out.
 
-**Start:** run `npm install` once (needs internet), then `npm run dev`. It opens the browser. After the install it works offline.
+![A 9V battery and power module feeding three LEDs of different brightness](docs/screenshot.png)
 
-**Tests:** `npm test`
+## Start
 
-## Where things are
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
-| Folder | What it holds |
-| --- | --- |
-| `src/parts/kit/` | One file per part. New files are found automatically. |
-| `src/board/` | Holes, what is joined to what, placement rules, the first-build guide, undo, saving. No 3D code. |
-| `src/sim/` | The simulation: `solver.ts` does the math, `models/` has one file per kind of part, `warnings.ts` finds mistakes. No 3D code. |
-| `src/view/` | The 3D scene. Part shapes are in `src/view/shapes/`. |
-| `src/ui/` | The parts tray, details panel, guide, search, mouse and keyboard. |
-| `tests/` | Unit tests. |
+```sh
+npm install
+npm run dev
+```
 
-## Adding a part
-
-Add a file to `src/parts/kit/`. The fields are explained in `src/parts/types.ts`. If it needs a new 3D shape, add that to `src/view/shapes/` and use its file name as `shape.kind`. To simulate it, set `sim.model` to the name of a file in `src/sim/models/`, or add a new file there. Without `sim`, the app says the part isn't simulated. Nothing else needs to change.
+The browser opens by itself. After the install, everything works offline. Circuits are saved in your browser, so export the ones you want to keep.
 
 ## What is simulated
 
 Power module, 9V battery and adapter, wires, resistors, single-color LEDs, push buttons and pin headers.
 
-Not yet: diodes, transistor, potentiometer, sensors, buzzers and RGB LED (phase 3). Capacitors, 74HC595, 4N35 and your own parts (phase 4).
+Coming in phase 3: diodes, transistor, potentiometer, light and heat sensors, buzzers, RGB LED.
+Coming in phase 4: capacitors, 74HC595, 4N35, and a form for adding your own parts.
+
+## Commands
+
+| Command          | What it does                                  |
+| ---------------- | --------------------------------------------- |
+| `npm run dev`    | Starts the app at http://localhost:5183       |
+| `npm test`       | Runs the unit tests                           |
+| `npm run check`  | Checks formatting, lint and types, then tests |
+| `npm run format` | Formats all files                             |
+| `npm run build`  | Builds the app into `dist/`                   |
+
+## Where things are
+
+| Folder       | What it holds                                                                                      |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `src/parts/` | What each part is. One file per part in `kit/`.                                                    |
+| `src/board/` | Holes, placement rules, what is joined to what, undo, saving.                                      |
+| `src/sim/`   | The simulation. `solver.ts` does the math, and `models/` has one file per kind of part.            |
+| `src/view/`  | The 3D scene. Part shapes are in `shapes/`.                                                        |
+| `src/ui/`    | Everything around the 3D scene. `tools/` has what the mouse does: carry a part, draw a wire, move. |
+| `tests/`     | Unit tests.                                                                                        |
+| `docs/adr/`  | Why the big decisions were made. The project's words are explained in [GLOSSARY.md](GLOSSARY.md).  |
+
+## Adding a part
+
+1. Add a file to `src/parts/kit/`. The fields are explained in `src/parts/types.ts`.
+2. Set `shape.kind` to the name of a file in `src/view/shapes/`, or add a new shape there.
+3. Set `sim.model` to the name of a file in `src/sim/models/`, or add a new model there. Without `sim`, the app says that the part isn't simulated.
+
+New files are found on their own. Nothing else needs to change.
+
+## License
+
+[MIT](LICENSE)

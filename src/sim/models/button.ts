@@ -1,17 +1,45 @@
-import { amount, WIRE_OHMS, type Model } from '../model';
+import { ampsText, voltsAcross, WIRE_OHMS, type Model, type PartInput } from '../model';
+import type { Element } from '../solver';
+
+const MAX_AMPS = 0.05;
+
+const joined = (part: PartInput, id: string, a: string, b: string): Element => ({
+  id,
+  kind: 'resistor',
+  a: part.leg(a),
+  b: part.leg(b),
+  ohms: WIRE_OHMS,
+});
 
 const model: Model = {
-  elements: p => [
-    { id: 'a', kind: 'resistor', a: p.leg('A1'), b: p.leg('A2'), ohms: WIRE_OHMS },
-    { id: 'b', kind: 'resistor', a: p.leg('B1'), b: p.leg('B2'), ohms: WIRE_OHMS },
-    ...(p.pressed ? [{ id: 'press', kind: 'resistor' as const, a: p.leg('A1'), b: p.leg('B1'), ohms: WIRE_OHMS }] : []),
+  conductor: true,
+  elements: part => [
+    joined(part, 'sideA', 'A1', 'A2'),
+    joined(part, 'sideB', 'B1', 'B2'),
+    ...(part.pressed ? [joined(part, 'press', 'A1', 'B1')] : []),
   ],
-  flows: [['A1', 'A2', 'a'], ['B1', 'B2', 'b'], ['A1', 'B1', 'press']],
-  reading(p, a) {
-    const v = a.volts(p.leg('A1')), w = a.volts(p.leg('B1'));
-    return { amps: a.amps('press'), volts: v === null || w === null ? null : v - w, text: p.pressed ? 'Pressed. Its two sides are joined.' : 'Not pressed. Its two sides are apart.' };
+  flows: [
+    ['A1', 'A2', 'sideA'],
+    ['B1', 'B2', 'sideB'],
+    ['A1', 'B1', 'press'],
+  ],
+  reading: (part, answers) => ({
+    amps: answers.amps('press'),
+    volts: voltsAcross(part, answers, 'A1', 'B1'),
+    text: part.pressed
+      ? 'Pressed. Its two sides are joined.'
+      : 'Not pressed. Its two sides are apart.',
+  }),
+  warnings(_part, _answers, { amps }) {
+    if (Math.abs(amps) <= MAX_AMPS) return [];
+    return [
+      {
+        id: 'button',
+        level: 'danger',
+        title: 'Too much current for the button',
+        text: `${ampsText(Math.abs(amps))} flows through it. Small push buttons are made for about 50 mA.`,
+      },
+    ];
   },
-  warnings: (_, __, r) => Math.abs(r.amps) > 0.05 ? [{ id: 'button', level: 'danger', title: 'Too much current for the button',
-    text: `${amount(r.amps, 'A')} flows through it. Small push buttons are made for about 50 mA.` }] : [],
 };
 export default model;

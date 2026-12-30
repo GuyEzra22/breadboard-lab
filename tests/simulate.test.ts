@@ -1,20 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { countLeft, findPlacement, defaultOffsets, findSocket, placementProblem, without, type Item } from '../src/board/circuit';
+import { countLeft, without, type Item } from '../src/board/circuit';
 import { trace } from '../src/board/connect';
 import { EXAMPLES, MODULE_HOLES } from '../src/board/examples';
 import { fromJson, toJson } from '../src/board/file';
+import { turned } from '../src/board/geometry';
+import {
+  defaultOffsets,
+  findPlacement,
+  findSocket,
+  placementProblem,
+} from '../src/board/placement';
 import { partDef } from '../src/parts';
-import { simulate, whyDark } from '../src/sim/simulate';
+import { simulate } from '../src/sim/simulate';
+import { whyDark } from '../src/sim/why-dark';
 
 const example = EXAMPLES[0]!.items;
 const held = { pressed: new Set(['button']) };
-const I = (id: string, part: string, holes: string[], props: Item['props'] = {}): Item => ({ id, part, holes, rot: 0, props: { ...partDef(part)!.props, ...props } });
+const I = (id: string, part: string, holes: string[], props: Item['props'] = {}): Item => ({
+  id,
+  part,
+  holes,
+  rot: 0,
+  props: { ...partDef(part)!.props, ...props },
+});
 const module = (props = {}) => I('module', 'power-module', MODULE_HOLES, { on: true, ...props });
 const battery = I('battery', 'battery-9v', ['@module.in+', '@module.in-']);
 const run = (items: Item[], c = {}) => simulate(items, partDef, c);
 const mA = (items: Item[], id: string, c = {}) => run(items, c).readings.get(id)!.amps * 1000;
-const titles = (items: Item[], c = {}) => run(items, c).warnings.map(w => w.title);
-const change = (id: string, props: Item['props']) => example.map(i => i.id === id ? { ...i, props: { ...i.props, ...props } } : i);
+const titles = (items: Item[], c = {}) => run(items, c).warnings.map(warning => warning.title);
+const change = (id: string, props: Item['props']) =>
+  example.map(i => (i.id === id ? { ...i, props: { ...i.props, ...props } } : i));
 
 describe('the reference circuit: 5V, button, 220 ohm, red LED', () => {
   it('gives about 13.6 mA while the button is held, and nothing when it is not', () => {
@@ -26,7 +41,11 @@ describe('the reference circuit: 5V, button, 220 ohm, red LED', () => {
   });
   it('has the same current all the way around, and the right voltages', () => {
     const s = run(example, held);
-    for (const id of ['red', 'resistor', 'black', 'button']) expect(Math.abs(s.readings.get(id)!.amps) * 1000, id).toBeCloseTo(mA(example, 'led', held), 3);
+    for (const id of ['red', 'resistor', 'black', 'button'])
+      expect(Math.abs(s.readings.get(id)!.amps) * 1000, id).toBeCloseTo(
+        mA(example, 'led', held),
+        3,
+      );
     expect(s.volts('F+40')).toBeCloseTo(5, 1);
     expect(s.volts('e23')! - s.volts('e24')!).toBeCloseTo(2, 1);
     expect(s.volts('F-3')).toBeCloseTo(0, 2);
@@ -40,9 +59,13 @@ describe('the reference circuit: 5V, button, 220 ohm, red LED', () => {
     expect(rail.amps * 1000).toBeCloseTo(mA(example, 'led', held), 2);
   });
   it('dims at 3.3V and with a bigger resistor', () => {
-    expect(mA(change('module', { front: '3.3' }), 'led', held)).toBeCloseTo((3.3 - 1.94) / 220 * 1000, 0);
-    const tenK = example.map(i => i.id === 'resistor' ? { ...i, part: 'resistor-10000' } : i);
-    expect(mA(tenK, 'led', held)).toBeGreaterThan(0.29); expect(mA(tenK, 'led', held)).toBeLessThan(0.34);
+    expect(mA(change('module', { front: '3.3' }), 'led', held)).toBeCloseTo(
+      ((3.3 - 1.94) / 220) * 1000,
+      0,
+    );
+    const tenK = example.map(i => (i.id === 'resistor' ? { ...i, part: 'resistor-10000' } : i));
+    expect(mA(tenK, 'led', held)).toBeGreaterThan(0.29);
+    expect(mA(tenK, 'led', held)).toBeLessThan(0.34);
   });
 });
 
@@ -62,34 +85,78 @@ describe('warnings', () => {
   it('short circuit, and it points at the wire', () => {
     const s = run([...power, I('bad', 'jumper-wires', ['F+20', 'F-20'])]);
     expect(s.ok).toBe(true);
-    expect(s.warnings[0]).toMatchObject({ title: 'Short circuit', level: 'danger', items: ['bad'] });
+    expect(s.warnings[0]).toMatchObject({
+      title: 'Short circuit',
+      level: 'danger',
+      items: ['bad'],
+    });
   });
   it('LED without a resistor, once, even before the button is pressed', () => {
-    const bare = [...power, I('w', 'jumper-wires', ['F+11', 'a15']), I('button', 'push-button', ['e15', 'f15', 'e17', 'f17']), I('led', 'led-red', ['a17', 'a18']), I('g', 'jumper-wires', ['b18', 'F-19'])];
+    const bare = [
+      ...power,
+      I('w', 'jumper-wires', ['F+11', 'a15']),
+      I('button', 'push-button', ['e15', 'f15', 'e17', 'f17']),
+      I('led', 'led-red', ['a17', 'a18']),
+      I('g', 'jumper-wires', ['b18', 'F-19']),
+    ];
     expect(titles(bare)).toEqual(['LED without a resistor']);
     expect(titles(bare, held).filter(t => /LED/.test(t))).toEqual(['LED without a resistor']);
     expect(titles(bare, held)).not.toContain('Short circuit');
   });
   it('LED backwards', () => {
-    const back = example.map(i => i.id === 'led' ? { ...i, holes: ['d24', 'd23'] } : i);
+    const back = example.map(i => (i.id === 'led' ? { ...i, holes: ['d24', 'd23'] } : i));
     expect(titles(back, held)).toEqual(['This LED is backwards']);
     expect(run(back, held).readings.get('led')!.light).toBe(0);
   });
   it('too much current, and a resistor that gets hot', () => {
-    const swap = (part: string) => example.map(i => i.id === 'resistor' ? { ...i, part } : i);
-    expect(titles(swap('resistor-10'), held)).toEqual(expect.arrayContaining(['Too much current for this LED', 'This resistor gets too hot', 'Too much current for the button']));
+    const swap = (part: string) => example.map(i => (i.id === 'resistor' ? { ...i, part } : i));
+    expect(titles(swap('resistor-10'), held)).toEqual(
+      expect.arrayContaining([
+        'Too much current for this LED',
+        'This resistor gets too hot',
+        'Too much current for the button',
+      ]),
+    );
     expect(titles(swap('resistor-100'), held)).toEqual(['This LED runs a bit too strong']);
   });
   it('wrong voltage: weak battery, mixed 5V and 3.3V, module the wrong way round', () => {
-    expect(titles([module(), { ...battery, props: { volts: 6 } }])).toEqual(['The power source is too weak']);
-    expect(titles([module({ back: '3.3' }), battery, I('w', 'jumper-wires', ['F+20', 'B+20'])])).toContain('Two different voltages are joined');
+    expect(titles([module(), { ...battery, props: { volts: 6 } }])).toEqual([
+      'The power source is too weak',
+    ]);
+    expect(
+      titles([module({ back: '3.3' }), battery, I('w', 'jumper-wires', ['F+20', 'B+20'])]),
+    ).toContain('Two different voltages are joined');
     const def = partDef('power-module')!;
-    const p = findPlacement([], partDef, def, defaultOffsets(def, 2), 2, { x: 29, z: -8.5 });
-    expect(p.holes![0]).toMatch(/^B-/);
-    expect(titles([{ ...module(), holes: p.holes!, rot: 2 }, battery])).toContain('The power module is the wrong way round');
+    const offsets = defaultOffsets(def).map(offset => turned(offset, 2));
+    const placement = findPlacement([], partDef, def, offsets, 2, {
+      x: 29,
+      z: -8.5,
+    });
+    expect(placement.holes![0]).toMatch(/^B-/);
+    expect(titles([{ ...module(), holes: placement.holes!, rot: 2 }, battery])).toContain(
+      'The power module is the wrong way round',
+    );
   });
-  it('both legs on the same metal', () => expect(titles([I('r', 'resistor-220', ['F+20', 'F+26'])])).toEqual(['Both legs of the resistor 220 ohm are joined']));
-  it('stays quiet with the module off', () => expect(titles([module({ on: false }), battery, I('bad', 'jumper-wires', ['F+20', 'F-20'])])).toEqual([]));
+  it('names a short circuit before milder problems', () => {
+    const { warnings } = run([
+      module({ back: '3.3' }),
+      battery,
+      I('join', 'jumper-wires', ['F+20', 'B+20']),
+      I('short', 'jumper-wires', ['F+30', 'F-30']),
+    ]);
+    expect(warnings.map(warning => warning.title).slice(0, 2)).toEqual([
+      'Short circuit',
+      'Two different voltages are joined',
+    ]);
+  });
+  it('both legs on the same metal', () =>
+    expect(titles([I('r', 'resistor-220', ['F+20', 'F+26'])])).toEqual([
+      'Both legs of the resistor 220 ohm are joined',
+    ]));
+  it('stays quiet with the module off', () =>
+    expect(
+      titles([module({ on: false }), battery, I('bad', 'jumper-wires', ['F+20', 'F-20'])]),
+    ).toEqual([]));
 });
 
 describe('plugs, pins and headers', () => {
@@ -97,28 +164,46 @@ describe('plugs, pins and headers', () => {
     const def = partDef('battery-9v')!;
     expect(findSocket([], partDef, def).problem).toMatch(/Place the module first/);
     expect(findSocket([module()], partDef, def).holes).toEqual(battery.holes);
-    expect(findSocket([module(), battery], partDef, partDef('adapter-9v')!).problem).toMatch(/already in use/);
+    expect(findSocket([module(), battery], partDef, partDef('adapter-9v')!).problem).toMatch(
+      /already in use/,
+    );
   });
   it('a female-male wire takes 3.3V from the module’s pins', () => {
     const items = [module(), battery, I('w', 'dupont-wires', ['a30', '@module.3V-1'])];
     expect(run(items).volts('e30')).toBeCloseTo(3.3, 1);
-    expect(placementProblem(items, partDef, partDef('dupont-wires')!, ['a31', '@module.3V-1'], 0)).toMatch(/already on/);
-    expect(placementProblem(items, partDef, partDef('dupont-wires')!, ['a31', 'a32'], 0)).toMatch(/metal pin/);
+    expect(
+      placementProblem(items, partDef, partDef('dupont-wires')!, ['a31', '@module.3V-1'], 0),
+    ).toMatch(/already on/);
+    expect(placementProblem(items, partDef, partDef('dupont-wires')!, ['a31', 'a32'], 0)).toMatch(
+      /metal pin/,
+    );
   });
   it('header pins carry their column up to a wire', () => {
-    const items = [module(), battery, I('h', 'pin-header-4', ['c30', 'c31', 'c32', 'c33']), I('p', 'jumper-wires', ['F+20', 'a31']), I('w', 'dupont-wires', ['a50', '@h.2'])];
+    const items = [
+      module(),
+      battery,
+      I('h', 'pin-header-4', ['c30', 'c31', 'c32', 'c33']),
+      I('p', 'jumper-wires', ['F+20', 'a31']),
+      I('w', 'dupont-wires', ['a50', '@h.2']),
+    ];
     expect(run(items).volts('e50')).toBeCloseTo(5, 1);
     expect(run(items).volts('a30')).toBeNull();
     expect(trace(items, partDef, 'a50').strips).toContain('a-e:31');
   });
   it('taking out the module takes its plugs and wires with it', () => {
     const items = [...example, I('w', 'dupont-wires', ['a30', '@module.3V-1'])];
-    expect(without(items, 'module').map(i => i.id)).toEqual(['red', 'button', 'resistor', 'led', 'black']);
+    expect(without(items, 'module').map(i => i.id)).toEqual([
+      'red',
+      'button',
+      'resistor',
+      'led',
+      'black',
+    ]);
   });
   it('header pieces share two strips of 40 pins', () => {
-    const c = { id: '', name: '', items: [I('h', 'pin-header-8', []), I('k', 'pin-header', [])] };
-    expect(countLeft(c, partDef, partDef('pin-header-8')!, 2)).toBe(4);
-    expect(countLeft(c, partDef, partDef('pin-header')!, 2)).toBe(0);
+    const items = [I('h', 'pin-header-8', []), I('k', 'pin-header', [])];
+    expect(countLeft(items, partDef, partDef('pin-header-8')!, 2)).toBe(4);
+    expect(countLeft(items, partDef, partDef('pin-header')!, 2)).toBe(0);
   });
 });
 
@@ -130,11 +215,20 @@ describe('examples', () => {
     expect(titles(r.circuit.items)).toEqual([]);
   });
   it('bright and dim is really in that order', () => {
-    const s = run(EXAMPLES[1]!.items), light = [0, 1, 2].map(i => s.readings.get(`led${i}`)!.light!);
-    expect(light[0]).toBeGreaterThan(light[1]! * 1.5); expect(light[1]).toBeGreaterThan(light[2]! * 1.5); expect(light[2]).toBeGreaterThan(0);
+    const { items } = EXAMPLES[1]!;
+    const { readings } = run(items);
+    const light = items
+      .filter(item => item.part === 'led-red')
+      .map(item => readings.get(item.id)!.light!);
+    expect(light[0]).toBeGreaterThan(light[1]! * 1.5);
+    expect(light[1]).toBeGreaterThan(light[2]! * 1.5);
+    expect(light[2]).toBeGreaterThan(0);
   });
   it('drops settings that make no sense', () => {
-    const r = fromJson(toJson({ id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] }), partDef);
+    const r = fromJson(
+      toJson({ id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] }),
+      partDef,
+    );
     expect(r.circuit.items[0]!.props).toEqual({ on: true, front: '5', back: '5' });
   });
 });

@@ -1,75 +1,158 @@
 // Shared state for the panels and the mouse handling.
 import { countLeft } from '../board/circuit';
 import { nets, trace } from '../board/connect';
-import { Editor } from '../board/history';
+import type { Editor } from '../board/history';
 import type { Library, Settings } from '../board/library';
 import { partDef } from '../parts';
 import type { PartDef } from '../parts/types';
+import { RED_WIRE } from '../parts/wire-colors';
 import { simulate, type Simulation } from '../sim/simulate';
 import type { SceneView } from '../view/scene';
 import type { Studio } from '../view/studio';
 import { hideToast, toast } from './dom';
 import type { Sound } from './sound';
 
-export type Selection = { type: 'item'; id: string } | { type: 'hole'; id: string } | { type: 'part'; id: string } | null;
+/** item: a part on the board. part: a bin in the tray. */
+export type Selection = { type: 'item' | 'hole' | 'part'; id: string } | null;
 
 export class App {
   selection: Selection = null;
-  wireColor = '#d92b2b';
+  wireColor = RED_WIRE;
   /** True while the step-by-step guide runs, so other panels stay quiet. */
   guiding = false;
   xray = false;
   sim: Simulation;
-  /** Buttons held down with the mouse, and ones set to stay down. Not saved: nobody holds a button forever. */
-  private pressing: string | null = null;
-  private scolded = false;
+  /** Buttons set to stay down. Not saved: nobody holds a button forever. */
   readonly heldDown = new Set<string>();
+  /** The button held down with the mouse or keyboard. */
+  private pressing: string | null = null;
+  private refused = false;
   private listeners: (() => void)[] = [];
-  constructor(readonly editor: Editor, readonly library: Library, readonly scene: SceneView, readonly studio: Studio, readonly sound: Sound) {
+
+  constructor(
+    readonly editor: Editor,
+    readonly library: Library,
+    readonly scene: SceneView,
+    readonly studio: Studio,
+    readonly sound: Sound,
+  ) {
     this.sim = this.solve();
-    editor.onChange(() => {
-      // The user moved on, so an old "that doesn't fit" message is no longer true.
-      if (this.scolded) { hideToast(); this.scolded = false; }
-      if (this.selection?.type === 'item' && !editor.item(this.selection.id)) this.selection = null;
-      for (const id of this.heldDown) if (!editor.item(id)) this.heldDown.delete(id);
-      this.sim = this.solve(); this.showNets(); this.changed();
-    });
+    editor.onChange(() => this.circuitChanged());
   }
-  get pressed(): ReadonlySet<string> { return new Set(this.pressing ? [...this.heldDown, this.pressing] : this.heldDown); }
-  get conditions() { return { split: this.settings.splitRails, pressed: this.pressed }; }
-  private solve() { return simulate(this.editor.circuit.items, partDef, this.conditions); }
+
+  private circuitChanged() {
+    // The person moved on, so an old "that doesn't fit" message is no longer true.
+    if (this.refused) hideToast();
+    this.refused = false;
+    if (this.selection?.type === 'item' && !this.selectedItem) this.selection = null;
+    for (const id of this.heldDown) if (!this.editor.item(id)) this.heldDown.delete(id);
+    this.sim = this.solve();
+    this.showNets();
+    this.changed();
+  }
+
+  onChange(listener: () => void) {
+    this.listeners.push(listener);
+  }
+  changed() {
+    for (const listener of this.listeners) listener();
+  }
+
+  get items() {
+    return this.editor.items;
+  }
+  get selectedItem() {
+    return this.selection?.type === 'item' ? this.editor.item(this.selection.id) : undefined;
+  }
+  select(selection: Selection) {
+    this.selection = selection;
+    this.changed();
+  }
+
+  get pressed(): ReadonlySet<string> {
+    return new Set(this.pressing ? [...this.heldDown, this.pressing] : this.heldDown);
+  }
+  get conditions() {
+    return { split: this.settings.splitRails, pressed: this.pressed };
+  }
+  private solve() {
+    return simulate(this.items, partDef, this.conditions);
+  }
+  private solveAgain() {
+    this.sim = this.solve();
+    this.changed();
+  }
+
   /** Presses a button with the mouse or keyboard. null lets go. */
   press(id: string | null) {
     if (id === this.pressing) return;
-    this.pressing = id; this.sound.play(id ? 'press' : 'release'); this.sim = this.solve(); this.changed();
+    this.pressing = id;
+    this.sound.play(id ? 'press' : 'release');
+    this.solveAgain();
   }
-  toggleHeld(id: string) { if (!this.heldDown.delete(id)) this.heldDown.add(id); this.sound.play('press'); this.sim = this.solve(); this.changed(); }
+  toggleHeld(id: string) {
+    if (!this.heldDown.delete(id)) this.heldDown.add(id);
+    this.sound.play('press');
+    this.solveAgain();
+  }
   /** Changes a setting of a placed part, like a switch or a jumper. */
   setProp(id: string, prop: string, value: string | number | boolean) {
     const item = this.editor.item(id);
-    if (item) { this.sound.play('press'); this.editor.replace({ ...item, props: { ...item.props, [prop]: value } }); }
+    if (!item) return;
+    this.sound.play('press');
+    this.editor.replace({ ...item, props: { ...item.props, [prop]: value } });
   }
 
-  onChange(f: () => void) { this.listeners.push(f); }
-  changed() { for (const f of this.listeners) f(); }
-  select(s: Selection) { this.selection = s; this.changed(); }
-  get selectedItem() { return this.selection?.type === 'item' ? this.editor.item(this.selection.id) : undefined; }
+  get settings() {
+    return this.library.settings;
+  }
+  changeSettings(changes: Partial<Settings>) {
+    this.library.settings = { ...this.settings, ...changes };
+    this.changed();
+  }
+  setXray(on: boolean) {
+    this.xray = on;
+    this.scene.setXray(on);
+    this.changed();
+  }
+  setSplitRails(on: boolean) {
+    this.library.settings = { ...this.settings, splitRails: on };
+    this.solveAgain();
+    this.scene.board.setSplit(on);
+    this.showNets();
+  }
+  showNets() {
+    this.scene.board.setNets(nets(this.items, partDef, this.settings.splitRails));
+    this.scene.wake();
+  }
+  trace(loc: string) {
+    return trace(this.items, partDef, loc, this.settings.splitRails);
+  }
 
-  get settings() { return this.library.settings; }
-  set(s: Partial<Settings>) { this.library.settings = { ...this.library.settings, ...s }; this.changed(); }
-  setXray(on: boolean) { this.xray = on; this.scene.setXray(on); this.changed(); }
-  setSplit(on: boolean) { this.library.settings = { ...this.settings, splitRails: on }; this.sim = this.solve(); this.changed(); this.scene.board.setSplit(on); this.showNets(); this.scene.wake(); }
-  showNets() { this.scene.board.setNets(nets(this.editor.circuit.items, partDef, this.settings.splitRails)); this.scene.wake(); }
-  trace(hole: string) { return trace(this.editor.circuit.items, partDef, hole, this.settings.splitRails); }
+  /** Says why something can't be done. */
+  refuse(reason: string, ms?: number) {
+    this.refused = true;
+    this.sound.play('no');
+    toast(reason, ms);
+  }
 
-  no(text: string, ms?: number) { this.scolded = true; this.sound.play('no'); toast(text, ms); }
-  quantity(def: PartDef) { return this.library.quantity(def.cutFrom?.part ?? def.id, def.quantity); }
-  setQuantity(def: PartDef, n: number) { this.library.setQuantity(def.cutFrom?.part ?? def.id, n); this.changed(); }
-  left(def: PartDef) { return countLeft(this.editor.circuit, partDef, def, this.quantity(def)); }
-  /** Says why when there are none left. */
-  hasLeft(def: PartDef): boolean {
-    if (this.left(def) > 0) return true;
-    this.no(`You have no more of these left (${def.name}). If you own more, click its bin and change the number.`, 6500);
+  quantity(def: PartDef) {
+    return this.library.quantity(def.cutFrom?.part ?? def.id, def.quantity);
+  }
+  setQuantity(def: PartDef, quantity: number) {
+    this.library.setQuantity(def.cutFrom?.part ?? def.id, quantity);
+    this.changed();
+  }
+  countLeft(def: PartDef) {
+    return countLeft(this.items, partDef, def, this.quantity(def));
+  }
+  /** Like countLeft, but tells the person when there are none left. */
+  checkLeft(def: PartDef): boolean {
+    if (this.countLeft(def) > 0) return true;
+    this.refuse(
+      `You have no more of these left (${def.name}). If you own more, click its bin and change the number.`,
+      6500,
+    );
     return false;
   }
 }

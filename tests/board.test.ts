@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { HOLES, hole, holeAt, joinedHoles, nearestHole, stripOf } from '../src/board/holes';
 
-const joined = (id: string, split = false) => joinedHoles(id, split).map(h => h.id).sort();
+const joined = (id: string, split = false) =>
+  joinedHoles(id, split)
+    .map(found => found.id)
+    .sort();
 
 describe('the breadboard', () => {
   it('has 830 different holes in different places', () => {
     expect(HOLES).toHaveLength(830);
-    expect(new Set(HOLES.map(h => h.id)).size).toBe(830);
-    expect(new Set(HOLES.map(h => `${h.x},${h.z}`)).size).toBe(830);
+    expect(new Set(HOLES.map(found => found.id)).size).toBe(830);
+    expect(new Set(HOLES.map(found => `${found.x},${found.z}`)).size).toBe(830);
   });
   it('joins a-e and f-j in each column, but not across the groove', () => {
     expect(joined('c15')).toEqual(['a15', 'b15', 'c15', 'd15', 'e15']);

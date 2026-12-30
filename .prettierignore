@@ -1,0 +1,4 @@
+dist/
+package-lock.json
+.github/modernize/
+docs/agents/
