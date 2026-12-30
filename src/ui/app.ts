@@ -102,6 +102,14 @@ export class App {
     this.sound.play('press');
     this.editor.replace({ ...item, props: { ...item.props, [prop]: value } });
   }
+  /** Follows a slider. Only the first change of a drag is a new step to undo. */
+  slideProp(id: string, prop: string, value: number, isNewStep: boolean) {
+    const item = this.editor.item(id);
+    if (!item) return;
+    const changed = { ...item, props: { ...item.props, [prop]: value } };
+    if (isNewStep) this.editor.replace(changed);
+    else this.editor.adjust(changed);
+  }
 
   get settings() {
     return this.library.settings;

@@ -1,5 +1,5 @@
 // Turning a circuit into JSON and back. Files from outside are checked piece by piece.
-import type { PartDef, Props } from '../parts/types';
+import type { OptionDef, PartDef, Props } from '../parts/types';
 import { newId, type Circuit, type FindPart, type Item } from './circuit';
 import { parsePost } from './locate';
 import { placementProblem } from './placement';
@@ -99,9 +99,14 @@ function readProps(raw: unknown, def: PartDef): Props {
   for (const [name, fallback] of Object.entries(def.props ?? {})) {
     const value = raw[name];
     if (typeof value !== typeof fallback) continue;
-    const choices = def.options?.find(option => option.prop === name)?.choices;
-    if (!choices || choices.some(choice => choice.value === value))
-      props[name] = value as Props[string];
+    const option = def.options?.find(({ prop }) => prop === name);
+    if (!option || allows(option, value)) props[name] = value as Props[string];
   }
   return props;
+}
+
+function allows(option: OptionDef, value: unknown): boolean {
+  if ('choices' in option) return option.choices.some(choice => choice.value === value);
+  const { min, max } = option.slider;
+  return typeof value === 'number' && value >= min && value <= max;
 }

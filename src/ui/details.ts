@@ -1,4 +1,5 @@
 // The panel on the right. It shows the selected part or hole.
+import type { Item } from '../board/circuit';
 import { partDef } from '../parts';
 import type { App, Selection } from './app';
 import { $, closeButton } from './dom';
@@ -6,6 +7,14 @@ import { holePanel } from './hole-panel';
 import type { Interaction } from './interaction';
 import { isNarrow, PANEL_WIDTH } from './layout';
 import { partPanel, type PanelContent } from './part-panel';
+
+/** Building the panel again would take the slider out of the person's hand. */
+function withoutSliders(item: Item): Item {
+  const props = { ...item.props };
+  for (const option of partDef(item.part)!.options ?? [])
+    if ('slider' in option) delete props[option.prop];
+  return { ...item, props };
+}
 
 export function details(app: App, act: Interaction) {
   const panel = $('info');
@@ -16,7 +25,7 @@ export function details(app: App, act: Interaction) {
   const stateOf = (selection: NonNullable<Selection>) =>
     JSON.stringify([
       selection,
-      app.selectedItem,
+      app.selectedItem && withoutSliders(app.selectedItem),
       app.settings.splitRails,
       selection.type === 'part' && app.quantity(partDef(selection.id)!),
       selection.type === 'hole' && app.items,
