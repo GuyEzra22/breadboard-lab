@@ -267,6 +267,30 @@ describe('RGB LED', () => {
   });
 });
 
+describe('buzzers', () => {
+  const items = EXAMPLES.find(({ name }) => name === 'Buzzer with a button')!.items;
+  const swap = (change: Partial<Item>) =>
+    items.map(i => (i.id === 'buzzer' ? { ...i, ...change } : i));
+  const reading = (list: Item[], c = {}) => run(list, c).readings.get('buzzer')!;
+
+  it('the active one beeps while it gets power', () => {
+    expect(reading(items).sound).toBeUndefined();
+    expect(reading(items, held).sound).toBe('beep');
+    expect(mA(items, 'buzzer', held)).toBeCloseTo(22.5, 0);
+  });
+  it('the active one stays silent backwards, and says so', () => {
+    const backwards = swap({ holes: ['e24', 'e21'], rot: 2 });
+    expect(reading(backwards, held).sound).toBeUndefined();
+    expect(titles(backwards, held)).toEqual(['The buzzer is backwards']);
+  });
+  it('the passive one only clicks, and says why', () => {
+    const passive = swap({ part: 'buzzer-passive' });
+    expect(reading(passive).sound).toBeUndefined();
+    expect(reading(passive, held).sound).toBe('click');
+    expect(titles(passive, held)).toContain('This buzzer needs a signal');
+  });
+});
+
 describe('plugs, pins and headers', () => {
   it('the plug only goes into a free power socket', () => {
     const def = partDef('battery-9v')!;

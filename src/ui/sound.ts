@@ -1,10 +1,14 @@
 // Short sounds made on the spot, so there are no audio files.
 export type SoundName =
-  'pick' | 'place' | 'wire' | 'remove' | 'tap' | 'no' | 'done' | 'press' | 'release';
+  'pick' | 'place' | 'wire' | 'remove' | 'tap' | 'no' | 'done' | 'press' | 'release' | 'click';
+
+const BUZZER_HERTZ = 2400;
+const BUZZER_VOLUME = 0.012;
 
 export class Sound {
   on = true;
   private ctx: AudioContext | null = null;
+  private buzzer: OscillatorNode | null = null;
 
   private tone(
     freq: number,
@@ -45,11 +49,39 @@ export class Sound {
     s.start(audio.currentTime + at);
   }
 
+  private start() {
+    this.ctx ??= new AudioContext();
+    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    return this.ctx;
+  }
+
+  /** Starts or stops the tone of the active buzzer. */
+  beep(wanted: boolean) {
+    const isAllowed = this.on && navigator.userActivation.hasBeenActive;
+    if (!wanted || !isAllowed) {
+      this.buzzer?.stop();
+      this.buzzer = null;
+      return;
+    }
+    if (this.buzzer) return;
+    try {
+      const audio = this.start();
+      const volume = audio.createGain();
+      volume.gain.value = BUZZER_VOLUME;
+      this.buzzer = audio.createOscillator();
+      this.buzzer.type = 'square';
+      this.buzzer.frequency.value = BUZZER_HERTZ;
+      this.buzzer.connect(volume).connect(audio.destination);
+      this.buzzer.start();
+    } catch {
+      this.buzzer = null;
+    }
+  }
+
   play(name: SoundName) {
     if (!this.on) return;
     try {
-      this.ctx ??= new AudioContext();
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      this.start();
       switch (name) {
         case 'pick':
           this.click(0, 0.22, 3200);
@@ -74,6 +106,9 @@ export class Sound {
           break;
         case 'release':
           this.click(0, 0.3, 2700);
+          break;
+        case 'click':
+          this.click(0, 0.6, 1200);
           break;
         case 'tap':
           this.click(0, 0.16, 2800);

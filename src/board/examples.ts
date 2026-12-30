@@ -81,6 +81,18 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    name: 'Buzzer with a button',
+    about: 'Hold the button and the active buzzer beeps.',
+    items: [
+      ...power,
+      item('red', 'jumper-wires', ['F+11', 'a15'], RED),
+      item('button', 'push-button', ['e15', 'f15', 'e17', 'f17']),
+      item('to-buzzer', 'jumper-wires', ['a17', 'a21'], RED),
+      item('buzzer', 'buzzer-active', ['e21', 'e24']),
+      item('black', 'jumper-wires', ['a24', 'F-24'], BLACK),
+    ],
+  },
+  {
     name: 'Mix colors',
     about: 'All three colors of the RGB LED are on. Delete a red wire to change the mix.',
     items: [
