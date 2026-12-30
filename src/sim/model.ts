@@ -32,6 +32,8 @@ export interface Reading {
   light?: number;
   /** The color of that light, for parts that can change it. */
   color?: string;
+  /** beep: a steady tone. click: one click each time this starts or ends. */
+  sound?: 'beep' | 'click';
   /** What it's doing, in simple words. */
   text?: string;
 }

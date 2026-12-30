@@ -147,8 +147,14 @@ function partFlows({ item, model }: SimPart, answers: Answers): Flow[] {
 function currentOut(end: string, elements: Element[], solution: Solution): number {
   let total = 0;
   for (const element of elements) {
-    if (element.kind !== 'resistor' && element.kind !== 'diode') continue;
     const amps = solution.amps.get(element.id) ?? 0;
+    if (element.kind === 'transistor') {
+      const baseAmps = solution.amps.get(`${element.id}/base`) ?? 0;
+      if (element.base === end) total -= baseAmps;
+      if (element.collector === end) total -= amps;
+      if (element.emitter === end) total += baseAmps + amps;
+    }
+    if (element.kind !== 'resistor' && element.kind !== 'diode') continue;
     if (element.b === end) total += amps;
     if (element.a === end) total -= amps;
   }

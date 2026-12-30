@@ -19,13 +19,18 @@ export class Equations {
 
   /** Joins two points with something that lets current through. Conductance is 1 / ohms. */
   conduct(from: number, to: number, conductance: number) {
-    this.addToRow(from, to, conductance);
-    this.addToRow(to, from, conductance);
+    this.control(from, to, from, to, conductance);
   }
-  private addToRow(point: number, other: number, conductance: number) {
-    if (point === GROUND) return;
-    this.matrix[point]![point]! += conductance;
-    if (other !== GROUND) this.matrix[point]![other]! -= conductance;
+
+  /** A current between two points that grows with the voltage from `plus` to `minus`. */
+  control(from: number, to: number, plus: number, minus: number, conductance: number) {
+    this.addTo(from, plus, conductance);
+    this.addTo(from, minus, -conductance);
+    this.addTo(to, plus, -conductance);
+    this.addTo(to, minus, conductance);
+  }
+  private addTo(row: number, column: number, conductance: number) {
+    if (row !== GROUND && column !== GROUND) this.matrix[row]![column]! += conductance;
   }
 
   /** A fixed current that leaves one point and enters another. */

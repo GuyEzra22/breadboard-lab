@@ -81,6 +81,34 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    name: 'Buzzer with a button',
+    about: 'Hold the button and the active buzzer beeps.',
+    items: [
+      ...power,
+      item('red', 'jumper-wires', ['F+11', 'a15'], RED),
+      item('button', 'push-button', ['e15', 'f15', 'e17', 'f17']),
+      item('to-buzzer', 'jumper-wires', ['a17', 'a21'], RED),
+      item('buzzer', 'buzzer-active', ['e21', 'e24']),
+      item('black', 'jumper-wires', ['a24', 'F-24'], BLACK),
+    ],
+  },
+  {
+    name: 'Night light',
+    about: 'Click the photoresistor and make it dark. The transistor switches the LED on.',
+    items: [
+      ...power,
+      item('transistor', 'transistor-pn2222', ['c20', 'c21', 'c22']),
+      item('emitter-wire', 'jumper-wires', ['a20', 'F-20'], BLACK),
+      item('sensor', 'photoresistor', ['e21', 'e17'], { light: 3 }),
+      item('sensor-wire', 'jumper-wires', ['a17', 'F-16'], BLACK),
+      item('base-resistor', 'resistor-10000', ['d21', 'd27']),
+      item('base-wire', 'jumper-wires', ['a27', 'F+28'], RED),
+      item('led', 'led-red', ['b23', 'b22'], { volts: 2 }),
+      item('led-resistor', 'resistor-220', ['e23', 'e29']),
+      item('led-wire', 'jumper-wires', ['a29', 'F+30'], RED),
+    ],
+  },
+  {
     name: 'Mix colors',
     about: 'All three colors of the RGB LED are on. Delete a red wire to change the mix.',
     items: [

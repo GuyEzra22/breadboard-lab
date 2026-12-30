@@ -10,6 +10,7 @@ import { Library } from './board/library';
 import { partDef } from './parts';
 import { alerts } from './ui/alerts';
 import { App } from './ui/app';
+import { buzzers } from './ui/buzzers';
 import { circuits as circuitActions } from './ui/circuits';
 import { coach } from './ui/coach';
 import { allCommands } from './ui/commands';
@@ -76,6 +77,8 @@ function refreshScene() {
   updateLayout(scene);
 }
 app.onChange(refreshScene);
+// After refreshScene, which passes on whether the app is muted.
+buzzers(app);
 addEventListener('resize', () => updateLayout(scene));
 scene.onFrame = bar.follow;
 

@@ -267,6 +267,66 @@ describe('RGB LED', () => {
   });
 });
 
+describe('buzzers', () => {
+  const items = EXAMPLES.find(({ name }) => name === 'Buzzer with a button')!.items;
+  const swap = (change: Partial<Item>) =>
+    items.map(i => (i.id === 'buzzer' ? { ...i, ...change } : i));
+  const reading = (list: Item[], c = {}) => run(list, c).readings.get('buzzer')!;
+
+  it('the active one beeps while it gets power', () => {
+    expect(reading(items).sound).toBeUndefined();
+    expect(reading(items, held).sound).toBe('beep');
+    expect(mA(items, 'buzzer', held)).toBeCloseTo(22.5, 0);
+  });
+  it('the active one stays silent backwards, and says so', () => {
+    const backwards = swap({ holes: ['e24', 'e21'], rot: 2 });
+    expect(reading(backwards, held).sound).toBeUndefined();
+    expect(titles(backwards, held)).toEqual(['The buzzer is backwards']);
+  });
+  it('the passive one only clicks, and says why', () => {
+    const passive = swap({ part: 'buzzer-passive' });
+    expect(reading(passive).sound).toBeUndefined();
+    expect(reading(passive, held).sound).toBe('click');
+    expect(titles(passive, held)).toContain('This buzzer needs a signal');
+  });
+});
+
+describe('transistor', () => {
+  const items = EXAMPLES.find(({ name }) => name === 'Night light')!.items;
+  const withLight = (light: number) =>
+    items.map(i => (i.id === 'sensor' ? { ...i, props: { light } } : i));
+
+  it('switches the LED on in the dark', () => {
+    expect(run(withLight(3)).readings.get('led')!.light).toBe(0);
+    expect(run(withLight(-2)).readings.get('led')!.light).toBeGreaterThan(0.9);
+    expect(run(withLight(-2)).readings.get('transistor')!.text).toMatch(/^On\./);
+  });
+  it('has the same current in and out', () => {
+    const { readings } = run(withLight(-2));
+    expect(readings.get('transistor')!.amps).toBeCloseTo(readings.get('led')!.amps, 6);
+    const out = Math.abs(readings.get('emitter-wire')!.amps);
+    const base = Math.abs(readings.get('base-resistor')!.amps);
+    expect(out).toBeCloseTo(readings.get('led')!.amps + base, 4);
+  });
+  it('finds an answer for every light level, also when the LED only just lights up', () => {
+    const weakBase = (light: number) =>
+      withLight(light).map(i =>
+        i.id === 'base-resistor' ? { ...i, part: 'resistor-1000000' } : i,
+      );
+    for (let light = -2; light <= 4; light += 0.1) expect(run(weakBase(light)).ok).toBe(true);
+  });
+  it('warns when leg B has no resistor', () => {
+    const bare = [
+      module(),
+      battery,
+      I('transistor', 'transistor-pn2222', ['c20', 'c21', 'c22']),
+      I('minus', 'jumper-wires', ['a20', 'F-20']),
+      I('plus', 'jumper-wires', ['a21', 'F+20']),
+    ];
+    expect(titles(bare)).toContain('Too much current for the transistor');
+  });
+});
+
 describe('plugs, pins and headers', () => {
   it('the plug only goes into a free power socket', () => {
     const def = partDef('battery-9v')!;

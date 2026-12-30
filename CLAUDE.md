@@ -13,9 +13,8 @@ A local 3D breadboard simulator with the parts one person really owns. The user 
 
 ## Phases
 
-Phases 1 (building) and 2 (simulation) are done. Stop after each phase, so the user can try it.
+Phases 1 (building), 2 (simulation) and 3 (diode, transistor, potentiometer, sensors, buzzers, RGB LED) are done. Stop after each phase, so the user can try it.
 
-- **Phase 3**: diodes, transistor, potentiometer, photoresistor, thermistor, buzzers, RGB LED.
 - **Phase 4**: capacitors over time, 74HC595, 4N35, and a form for adding your own part.
 - **Later**: XIAO ESP32S3, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
 
