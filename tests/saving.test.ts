@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Circuit } from '../src/board/circuit';
+import { fromJson, toJson } from '../src/board/file';
+import { Library, type KeyValue } from '../src/board/library';
+import { partDef } from '../src/parts';
+
+const circuit: Circuit = {
+  id: 'one', name: 'Lamp', items: [
+    { id: 'w', part: 'jumper-wires', holes: ['F+5', 'a15'], rot: 0, props: { color: '#2456c8' } },
+    { id: 'b', part: 'push-button', holes: ['e15', 'f15', 'e17', 'f17'], rot: 0, props: {} },
+    { id: 'r', part: 'resistor-220', holes: ['c17', 'c23'], rot: 0, props: {} },
+  ],
+};
+const file = (over: object) => JSON.stringify({ format: 'breadboard-lab', version: 1, name: 'x', items: [], ...over });
+
+describe('circuit files', () => {
+  it('come back the same', () => {
+    const r = fromJson(toJson(circuit), partDef);
+    expect(r.circuit.items).toEqual(circuit.items);
+    expect(r.circuit.name).toBe('Lamp');
+    expect(r.skipped).toEqual([]);
+  });
+  it('refuse things that are not circuits, in plain words', () => {
+    expect(() => fromJson('{oops', partDef)).toThrow(/not readable/);
+    expect(() => fromJson('[]', partDef)).toThrow(/not a Breadboard Lab/);
+    expect(() => fromJson('null', partDef)).toThrow(/not a Breadboard Lab/);
+    expect(() => fromJson(file({ version: 99 }), partDef)).toThrow(/newer version/);
+  });
+  it('leave out bad parts and say so', () => {
+    const r = fromJson(file({ items: [
+      circuit.items[0], null, { part: 'warp-drive', holes: ['a1'] }, { part: 'led-red', holes: ['a15', 'a16'] }, { part: 'led-red', holes: ['zz', 'a16'] },
+    ] }), partDef);
+    expect(r.circuit.items).toHaveLength(1);
+    expect(r.skipped).toHaveLength(4);
+  });
+});
+
+describe('the library', () => {
+  let lib: Library, data: Map<string, string>;
+  beforeEach(() => {
+    data = new Map();
+    const store: KeyValue = { getItem: k => data.get(k) ?? null, setItem: (k, v) => void data.set(k, v), removeItem: k => void data.delete(k) };
+    lib = new Library(store, partDef);
+  });
+  it('reopens the last circuit', () => {
+    lib.save(circuit);
+    expect(lib.loadLast().circuit).toEqual(circuit);
+  });
+  it('duplicates, renames and deletes without touching the original', () => {
+    lib.save(circuit);
+    const copy = lib.duplicate(circuit);
+    lib.save(copy); lib.save({ ...copy, name: 'Other' });
+    expect(lib.list().map(e => e.name).sort()).toEqual(['Lamp', 'Other']);
+    lib.remove(copy.id);
+    expect(lib.load(copy.id)).toBeNull();
+    expect(lib.load('one')?.circuit).toEqual(circuit);
+  });
+  it('starts fresh when the saved data is damaged', () => {
+    data.set('bbl:index', '{{{'); data.set('bbl:current', '"x"'); data.set('bbl:circuit:x', 'junk');
+    expect(lib.loadLast().circuit.items).toEqual([]);
+  });
+  it('remembers changed quantities', () => {
+    expect(lib.quantity('led-red', 10)).toBe(10);
+    lib.setQuantity('led-red', 3);
+    expect(lib.quantity('led-red', 10)).toBe(3);
+  });
+});

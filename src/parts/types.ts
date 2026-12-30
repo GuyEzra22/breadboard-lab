@@ -1,0 +1,76 @@
+// What a part definition file contains. Nothing here knows about 3D or maths:
+// `shape.kind` names a file in src/view/shapes, `sim.model` names one in src/sim/models.
+
+export type Props = Record<string, string | number | boolean>;
+
+export interface PinDef {
+  id: string;
+  name: string;
+  /** What this leg is for, in simple words. */
+  info: string;
+  polarity?: '+' | '-';
+  /** Position in hole pitches, measured from the first leg. */
+  at: [x: number, z: number];
+  /** What this end goes into. A hole unless it says otherwise. */
+  fits?: 'hole' | 'post' | 'jack';
+}
+
+/** A place on a part where something else can plug in, like a metal pin or a power socket. */
+export interface PostDef {
+  /** The same id as a leg means it's the same piece of metal as that leg. */
+  id: string;
+  name: string;
+  kind: 'post' | 'jack';
+  /** x and z from the first leg, y above the board's surface. */
+  at: [x: number, y: number, z: number];
+}
+
+/** A setting the person can change on a placed part. */
+export interface OptionDef { prop: string; label: string; choices: { value: string | number | boolean; label: string }[] }
+
+export type Category =
+  | 'Wires' | 'Resistors' | 'Lights' | 'Buttons and knobs' | 'Power'
+  | 'Sound' | 'Sensors' | 'Capacitors' | 'Chips and transistors' | 'Boards and connectors';
+
+export interface PartDef {
+  id: string;
+  name: string;
+  category: Category;
+  quantity: number;
+  /** Position inside its category, smallest first. */
+  order?: number;
+  /** Extra words that should find this part in search. */
+  keywords?: string;
+  pins: PinDef[];
+  /**
+   * rigid: legs keep their spacing. bendy: each leg can go to its own hole.
+   * wire: like bendy, but drawn by clicking two holes.
+   * plug: goes into a socket on another part and turns with it.
+   */
+  legs: 'rigid' | 'bendy' | 'wire' | 'plug';
+  posts?: PostDef[];
+  options?: OptionDef[];
+  /** For parts cut from a longer strip: which part's quantity it uses, and how much of it. */
+  cutFrom?: { part: string; pieces: number; perWhole: number };
+  /** False for parts on the wish list. */
+  owned?: boolean;
+  /** Shortest and longest distance between bendy legs, in hole pitches. */
+  reach?: { min: number; max: number };
+  /** Space a rigid part takes on the board. cx, cz: its middle, from the first leg. */
+  body?: { w: number; d: number; cx: number; cz: number };
+  props?: Props;
+  /** Legs and posts that are joined by metal inside the part, as pairs of ids. May depend on the part's settings. */
+  joins?: [string, string][] | ((props: Props) => [string, string][]);
+  info: {
+    what: string;
+    /** Does it matter which way round it goes? */
+    direction: string;
+    howTo: string;
+    /** Something that differs between products and must be checked on the real part. */
+    check?: string;
+  };
+  shape?: { kind: string; [key: string]: unknown };
+  sim?: { model: string; [key: string]: unknown };
+  /** Set while the part can't be placed yet: the build phase that adds it. */
+  comingIn?: number;
+}

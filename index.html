@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breadboard Lab</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231f7099'/><g fill='white'><circle cx='5' cy='5' r='1.5'/><circle cx='11' cy='5' r='1.5'/><circle cx='5' cy='11' r='1.5'/><circle cx='11' cy='11' r='1.5' fill='%23ffb21a'/></g></svg>">
+</head>
+<body class="opening">
+<main id="stage" aria-label="3D workbench"></main>
+
+<header id="bar">
+  <div class="tape"><input id="name" aria-label="Circuit name" maxlength="80" spellcheck="false"></div>
+  <span id="saved" role="status"></span>
+  <button id="power" aria-pressed="false" title="P" data-icon="power" hidden></button>
+  <span class="grow"></span>
+  <button id="find" title="Ctrl+K" data-icon="search">Find anything</button>
+  <span class="pair"><button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo" data-icon="undo"></button><button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo" data-icon="redo"></button></span>
+  <button id="circuits" data-icon="grid">My circuits</button>
+  <button id="help" title="Help" aria-label="Help" data-icon="help"></button>
+</header>
+
+<nav id="tools" aria-label="Tools">
+  <button id="wire" aria-pressed="false" title="W" data-icon="wire">Wire</button>
+  <div id="colors" role="group" aria-label="Wire color" hidden></div>
+  <button id="xray" aria-pressed="false" title="X" data-icon="xray">X-ray</button>
+  <button id="dots" aria-pressed="false" title="C" data-icon="flow">Current</button>
+  <button id="labels" aria-pressed="false" title="L" data-icon="label">Labels</button>
+  <button id="night" aria-pressed="false" title="N" data-icon="lamp">Lamp only</button>
+  <button id="sound" aria-pressed="false" title="M" data-icon="sound">Mute</button>
+</nav>
+
+<div id="views" role="group" aria-label="Camera"><button data-v="home">Home</button><button data-v="top">Top</button><button data-v="front">Front</button><button data-v="side">Side</button></div>
+<section id="alerts" aria-label="Warnings" aria-live="polite" hidden></section>
+<div id="context" role="toolbar" aria-label="Selected part" hidden></div>
+<div id="tip" hidden></div>
+<img id="held" alt="" hidden>
+<section id="coach" aria-live="polite" hidden></section>
+<section id="invite" hidden>
+  <h1>Build something</h1>
+  <p>Drag a part up from the tray, or let the bench walk you through your first circuit.</p>
+  <div class="row"><button id="start-guide" class="primary">Build my first circuit</button><button id="open-example">Open a working example</button></div>
+</section>
+<div id="hint"></div>
+<div id="toast" role="alert" hidden></div>
+<aside id="info" aria-label="Details" hidden></aside>
+
+<section id="tray" aria-label="My parts">
+  <div class="rim">
+    <label class="find-part" data-icon="search"><input id="search" type="search" placeholder="Search my parts" aria-label="Search my parts"></label>
+    <div id="jump" role="group" aria-label="Jump to"></div>
+  </div>
+  <div id="list"></div>
+</section>
+
+<dialog id="dialog" aria-label="My circuits"></dialog>
+<dialog id="palette" aria-label="Find anything"></dialog>
+<dialog id="helpbox" aria-label="Help"></dialog>
+<input id="file" type="file" accept=".json,application/json" hidden>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>
