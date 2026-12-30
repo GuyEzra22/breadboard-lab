@@ -123,6 +123,83 @@ describe('the voltage regulator', () => {
   });
 });
 
+describe('the transistor', () => {
+  const T = (base: string, collector: string, emitter: string, id = 't'): Element => ({
+    id,
+    kind: 'transistor',
+    base,
+    collector,
+    emitter,
+    gain: 200,
+    reverseGain: 5,
+    volts: 0.62,
+    amps: 5e-6,
+    series: 10,
+  });
+
+  it('is off without a base current', () => {
+    const s = solve(
+      [B(5), R('load', '+', 'c', 1000), T('b', 'c', '0'), R('r', 'b', '0', 1000)],
+      same,
+    );
+    expect(s.amps.get('t')).toBeLessThan(1e-6);
+    expect(s.volts.get('c')).toBeCloseTo(5, 2);
+  });
+  it('lets 200 times the base current through when partly on', () => {
+    const s = solve(
+      [B(5), R('load', '+', 'c', 100), T('b', 'c', '0'), R('r', '+', 'b', 1e5)],
+      same,
+    );
+    expect(s.amps.get('t')! / s.amps.get('t/base')!).toBeCloseTo(200, 0);
+    expect(s.amps.get('t/base')).toBeCloseTo((5 - 0.67) / 1e5, 6);
+  });
+  it('uses up almost no voltage when fully on', () => {
+    const s = solve(
+      [B(5), R('load', '+', 'c', 500), T('b', 'c', '0'), R('r', '+', 'b', 4300)],
+      same,
+    );
+    expect(s.volts.get('c')).toBeLessThan(0.1);
+    expect(s.volts.get('c')).toBeGreaterThan(0.01);
+    expect(s.amps.get('t')).toBeCloseTo(0.01, 3);
+  });
+  it('finds an answer that balances in 1000 random circuits', () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+    const points = ['+', '0', 'out', 'a', 'b', 'c', 'd'];
+    const pick = () => points[Math.floor(random() * points.length)]!;
+    for (let k = 0; k < 1000; k++) {
+      const elements: Element[] = [B(9, 1.7), reg()];
+      for (let i = 0; i < 3 + random() * 9; i++) {
+        const [a, b, c] = [pick(), pick(), pick()];
+        const kind = random();
+        if (a === b) continue;
+        if (kind < 0.3) elements.push(T(a, b, c, `t${i}`));
+        else if (kind < 0.45) elements.push(D(`d${i}`, a, b, 2));
+        else elements.push(R(`r${i}`, a, b, 10 ** (random() * 6)));
+      }
+      const s = solve(elements, same);
+      expect(s.ok, `circuit ${k}: ${JSON.stringify(elements)}`).toBe(true);
+      for (const point of s.volts.keys()) {
+        if (['+', '0', 'out'].includes(point)) continue;
+        let sum = 0;
+        for (const element of elements) {
+          const amps = s.amps.get(element.id)!;
+          if (element.kind === 'transistor') {
+            const baseAmps = s.amps.get(`${element.id}/base`)!;
+            if (element.base === point) sum += baseAmps;
+            if (element.collector === point) sum += amps;
+            if (element.emitter === point) sum -= baseAmps + amps;
+          } else if (element.kind === 'resistor' || element.kind === 'diode') {
+            if (element.a === point) sum += amps;
+            if (element.b === point) sum -= amps;
+          }
+        }
+        expect(Math.abs(sum), `circuit ${k} point ${point}`).toBeLessThan(1e-5);
+      }
+    }
+  });
+});
+
 it('current in equals current out at every point, in 2000 random circuits', () => {
   let seed = 7;
   const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;

@@ -8,6 +8,23 @@ export type Element = { id: string } & (
   | { kind: 'resistor'; a: string; b: string; ohms: number }
   /** Conducts from a to b. `volts` is the drop at `amps`. `series` is the resistance inside. */
   | { kind: 'diode'; a: string; b: string; volts: number; amps: number; series: number }
+  /**
+   * NPN. A current into the base lets `gain` times as much flow from collector to emitter.
+   * `volts` is the drop from base to emitter at `amps` into the base.
+   */
+  | {
+      kind: 'transistor';
+      base: string;
+      collector: string;
+      emitter: string;
+      gain: number;
+      /** The gain when collector and emitter are swapped. */
+      reverseGain: number;
+      volts: number;
+      amps: number;
+      /** The resistance inside the base. */
+      series: number;
+    }
   | { kind: 'battery'; plus: string; minus: string; volts: number; ohms: number }
   /** Turns a higher voltage into a steady lower one. It can't take current back in. */
   | {
@@ -25,6 +42,7 @@ export type Element = { id: string } & (
     }
 );
 type Diode = Extract<Element, { kind: 'diode' }>;
+type Transistor = Extract<Element, { kind: 'transistor' }>;
 type Regulator = Extract<Element, { kind: 'regulator' }>;
 
 export type RegulatorState = 'steady' | 'low-input' | 'limit' | 'off';
@@ -34,7 +52,10 @@ export interface Solution {
   ok: boolean;
   /** Voltage compared with the − side of the power source. Points with no path to a source are missing. */
   volts: Map<string, number>;
-  /** a to b, plus to minus through the outside circuit, or input to output. */
+  /**
+   * a to b, plus to minus through the outside circuit, input to output, or into the collector.
+   * The current into a transistor's base is under its id plus "/base".
+   */
   amps: Map<string, number>;
   states: Map<string, RegulatorState>;
 }
@@ -44,6 +65,9 @@ type NodeOf = (end: string) => string;
 
 // Diodes
 const DIODE_SLOPE = 2 * 0.02585; // volts; a typical LED's curve steepness at room temperature
+const TRANSISTOR_SLOPE = 0.02585; // steeper: half of the above
+/** From about this voltage on, a transistor's current grows very fast. */
+const TRANSISTOR_STEEP_VOLTS = 0.6;
 const DIODE_LEAK = 1e-9; // keeps points behind a dark diode defined
 
 // Regulators
@@ -62,41 +86,85 @@ const FINE_TOLERANCE = 1e-9;
 const LOOSE_TOLERANCE = 1e-5;
 const LOOSEN_AFTER = 40;
 const HALVE_STEPS_AFTER = 80;
+/** For the second try: conductance from every point to ground, from easy to solve down to none. */
+const EASING_LEAKS = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 0];
 
 /** Current through a diode, and how fast that changes with voltage (its conductance). */
 export function diodeCurrent(
   volts: number,
   diode: Pick<Diode, 'volts' | 'amps' | 'series'>,
+  slope = DIODE_SLOPE,
 ): { amps: number; conductance: number } {
   const { series } = diode;
-  const saturation = diode.amps / (Math.exp((diode.volts - diode.amps * series) / DIODE_SLOPE) - 1);
+  const saturation = diode.amps / (Math.exp((diode.volts - diode.amps * series) / slope) - 1);
   if (volts <= 0) {
-    const growth = Math.exp(volts / DIODE_SLOPE);
+    const growth = Math.exp(volts / slope);
     return {
       amps: saturation * (growth - 1) + volts * DIODE_LEAK,
-      conductance: (saturation / DIODE_SLOPE) * growth + DIODE_LEAK,
+      conductance: (saturation / slope) * growth + DIODE_LEAK,
     };
   }
 
-  // Newton's method on: DIODE_SLOPE * x + series * saturation * (e^x - 1) = volts.
+  // Newton's method on: slope * x + series * saturation * (e^x - 1) = volts.
   // Starting above the answer, it always walks down to it.
-  let x = Math.min(volts / DIODE_SLOPE, Math.log(volts / (series * saturation) + 1));
+  let x = Math.min(volts / slope, Math.log(volts / (series * saturation) + 1));
   for (let guess = 0; guess < 60; guess++) {
     const growth = Math.exp(x);
-    const error = DIODE_SLOPE * x + series * saturation * (growth - 1) - volts;
-    const step = error / (DIODE_SLOPE + series * saturation * growth);
+    const error = slope * x + series * saturation * (growth - 1) - volts;
+    const step = error / (slope + series * saturation * growth);
     x -= step;
     if (Math.abs(step) < 1e-13) break;
   }
   const amps = saturation * (Math.exp(x) - 1);
   return {
     amps: amps + volts * DIODE_LEAK,
-    conductance: 1 / (series + DIODE_SLOPE / (amps + saturation)) + DIODE_LEAK,
+    conductance: 1 / (series + slope / (amps + saturation)) + DIODE_LEAK,
   };
+}
+
+/**
+ * A transistor acts like two diodes that start at the base (the Ebers-Moll model). The current
+ * through each one pulls `gain` times as much along, from the opposite leg.
+ */
+function junctionsOf({ base, collector, emitter, ...values }: Transistor) {
+  const { gain, reverseGain, volts, amps, series } = values;
+  const share = gain / reverseGain;
+  return [
+    {
+      side: 'emitter',
+      base,
+      end: emitter,
+      opposite: collector,
+      gain,
+      diode: { volts, amps, series },
+    },
+    {
+      side: 'collector',
+      base,
+      end: collector,
+      opposite: emitter,
+      gain: reverseGain,
+      diode: { volts, amps: amps * share, series: series / share },
+    },
+  ];
+}
+
+/**
+ * Keeps a guess for a transistor from jumping too far. Its current grows so steeply with voltage
+ * that the search would otherwise overshoot, back and forth. Circuit simulators call this "pnjlim".
+ */
+function limitedGuess(volts: number, before: number): number {
+  const isSmallStep = Math.abs(volts - before) <= 2 * TRANSISTOR_SLOPE;
+  if (volts < TRANSISTOR_STEEP_VOLTS || isSmallStep) return volts;
+  if (before <= 0) return TRANSISTOR_STEEP_VOLTS;
+  const steps = 1 + (volts - before) / TRANSISTOR_SLOPE;
+  return steps > 0 ? before + TRANSISTOR_SLOPE * Math.log(steps) : TRANSISTOR_STEEP_VOLTS;
 }
 
 function endsOf(element: Element): string[] {
   switch (element.kind) {
+    case 'transistor':
+      return [element.base, element.collector, element.emitter];
     case 'battery':
       return [element.plus, element.minus];
     case 'regulator':
@@ -143,6 +211,9 @@ class GroupSolver {
   private names: string[];
   private pointOfName: Map<string, number>;
   private volts: Float64Array;
+  /** The last guess for each side of each transistor. */
+  private junctionVolts = new Map<string, number>();
+  private isLimiting = false;
   private regulators: { element: Regulator; state: RegulatorState; load: number }[];
 
   constructor(
@@ -166,7 +237,7 @@ class GroupSolver {
    */
   solve(): boolean {
     for (let round = 0; round < MAX_REGULATOR_ROUNDS; round++) {
-      if (!this.findVoltages()) return false;
+      if (!this.findVoltages() && !this.findVoltagesSlowly()) return false;
       if (this.updateRegulators()) return true;
     }
     return false;
@@ -175,8 +246,14 @@ class GroupSolver {
   writeTo(solution: Solution) {
     solution.volts.set(this.ground, 0);
     this.names.forEach((name, i) => solution.volts.set(name, this.volts[i]!));
-    for (const element of this.elements)
-      if (element.kind !== 'regulator') solution.amps.set(element.id, this.currentThrough(element));
+    for (const element of this.elements) {
+      if (element.kind === 'transistor') {
+        const { base, collector } = this.transistorCurrents(element);
+        solution.amps.set(element.id, collector);
+        solution.amps.set(`${element.id}/base`, base);
+      } else if (element.kind !== 'regulator')
+        solution.amps.set(element.id, this.currentThrough(element));
+    }
     for (const regulator of this.regulators) {
       solution.amps.set(regulator.element.id, this.regulatorCurrent(regulator));
       solution.states.set(regulator.element.id, regulator.state);
@@ -194,7 +271,7 @@ class GroupSolver {
     return this.voltsAt(a) - this.voltsAt(b);
   }
 
-  private currentThrough(element: Exclude<Element, Regulator>): number {
+  private currentThrough(element: Exclude<Element, Regulator | Transistor>): number {
     switch (element.kind) {
       case 'resistor':
         return this.voltsBetween(element.a, element.b) / Math.max(element.ohms, SMALLEST_OHMS);
@@ -205,20 +282,32 @@ class GroupSolver {
     }
   }
 
+  private transistorCurrents(transistor: Transistor) {
+    const [toEmitter, toCollector] = junctionsOf(transistor).map(({ base, end, diode }) => {
+      return diodeCurrent(this.voltsBetween(base, end), diode, TRANSISTOR_SLOPE).amps;
+    });
+    return {
+      base: toEmitter! + toCollector!,
+      collector:
+        transistor.gain * toEmitter! - transistor.reverseGain * toCollector! - toCollector!,
+    };
+  }
+
   /**
    * Newton's method: replace each diode by a straight line at the last guess, solve, and use the
    * answer as the next guess.
    */
-  private findVoltages(): boolean {
+  private findVoltages(leak = 0): boolean {
     for (let guess = 0; guess < MAX_GUESSES; guess++) {
-      const next = this.buildEquations().solve();
+      const next = this.buildEquations(leak).solve();
       if (!next) return false;
 
       let change = 0;
       next.forEach((volts, i) => {
         change = Math.max(change, Math.abs(volts - this.volts[i]!));
       });
-      const settled = change < (guess < LOOSEN_AFTER ? FINE_TOLERANCE : LOOSE_TOLERANCE);
+      const tolerance = guess < LOOSEN_AFTER ? FINE_TOLERANCE : LOOSE_TOLERANCE;
+      const settled = change < tolerance && !this.isLimiting;
 
       // If it keeps jumping between two guesses, take smaller steps.
       const halve = !settled && guess > HALVE_STEPS_AFTER;
@@ -228,8 +317,22 @@ class GroupSolver {
     return false;
   }
 
-  private buildEquations(): Equations {
+  /**
+   * For circuits where the guesses keep jumping around, like an LED on the edge of lighting up behind
+   * a transistor. Solves an easier circuit first, and starts each harder one from the last answer.
+   */
+  private findVoltagesSlowly(): boolean {
+    this.volts.fill(0);
+    this.junctionVolts.clear();
+    let isFound = false;
+    for (const leak of EASING_LEAKS) isFound = this.findVoltages(leak);
+    return isFound;
+  }
+
+  private buildEquations(leak: number): Equations {
     const equations = new Equations(this.names.length);
+    if (leak) this.names.forEach((_, point) => equations.conduct(point, GROUND, leak));
+    this.isLimiting = false;
     for (const element of this.elements) {
       if (element.kind === 'resistor') {
         const conductance = 1 / Math.max(element.ohms, SMALLEST_OHMS);
@@ -246,10 +349,29 @@ class GroupSolver {
         const { amps, conductance } = diodeCurrent(volts, element);
         equations.conduct(a, b, conductance);
         equations.push(a, b, amps - conductance * volts);
-      }
+      } else if (element.kind === 'transistor') this.addTransistor(equations, element);
     }
     for (const regulator of this.regulators) this.addRegulator(equations, regulator);
     return equations;
+  }
+
+  private addTransistor(equations: Equations, transistor: Transistor) {
+    for (const { side, gain, diode, ...ends } of junctionsOf(transistor)) {
+      const base = this.pointOf(ends.base);
+      const end = this.pointOf(ends.end);
+      const opposite = this.pointOf(ends.opposite);
+      const wanted = this.voltsBetween(ends.base, ends.end);
+      const key = `${transistor.id}/${side}`;
+      const volts = limitedGuess(wanted, this.junctionVolts.get(key) ?? 0);
+      this.junctionVolts.set(key, volts);
+      if (volts !== wanted) this.isLimiting = true;
+      const { amps, conductance } = diodeCurrent(volts, diode, TRANSISTOR_SLOPE);
+      const fixed = amps - conductance * volts;
+      equations.conduct(base, end, conductance);
+      equations.push(base, end, fixed);
+      equations.control(opposite, end, base, end, gain * conductance);
+      equations.push(opposite, end, gain * fixed);
+    }
   }
 
   private addRegulator(

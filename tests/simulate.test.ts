@@ -291,6 +291,42 @@ describe('buzzers', () => {
   });
 });
 
+describe('transistor', () => {
+  const items = EXAMPLES.find(({ name }) => name === 'Night light')!.items;
+  const withLight = (light: number) =>
+    items.map(i => (i.id === 'sensor' ? { ...i, props: { light } } : i));
+
+  it('switches the LED on in the dark', () => {
+    expect(run(withLight(3)).readings.get('led')!.light).toBe(0);
+    expect(run(withLight(-2)).readings.get('led')!.light).toBeGreaterThan(0.9);
+    expect(run(withLight(-2)).readings.get('transistor')!.text).toMatch(/^On\./);
+  });
+  it('has the same current in and out', () => {
+    const { readings } = run(withLight(-2));
+    expect(readings.get('transistor')!.amps).toBeCloseTo(readings.get('led')!.amps, 6);
+    const out = Math.abs(readings.get('emitter-wire')!.amps);
+    const base = Math.abs(readings.get('base-resistor')!.amps);
+    expect(out).toBeCloseTo(readings.get('led')!.amps + base, 4);
+  });
+  it('finds an answer for every light level, also when the LED only just lights up', () => {
+    const weakBase = (light: number) =>
+      withLight(light).map(i =>
+        i.id === 'base-resistor' ? { ...i, part: 'resistor-1000000' } : i,
+      );
+    for (let light = -2; light <= 4; light += 0.1) expect(run(weakBase(light)).ok).toBe(true);
+  });
+  it('warns when leg B has no resistor', () => {
+    const bare = [
+      module(),
+      battery,
+      I('transistor', 'transistor-pn2222', ['c20', 'c21', 'c22']),
+      I('minus', 'jumper-wires', ['a20', 'F-20']),
+      I('plus', 'jumper-wires', ['a21', 'F+20']),
+    ];
+    expect(titles(bare)).toContain('Too much current for the transistor');
+  });
+});
+
 describe('plugs, pins and headers', () => {
   it('the plug only goes into a free power socket', () => {
     const def = partDef('battery-9v')!;
