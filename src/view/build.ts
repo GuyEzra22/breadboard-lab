@@ -1,4 +1,4 @@
-// Small helpers for building part shapes, taken from breadboard-reference.html.
+// Small helpers for building part shapes.
 import * as THREE from 'three';
 
 export const H = 3.35; // height of the breadboard's top surface
@@ -12,31 +12,31 @@ export function mat(
   o: THREE.MeshStandardMaterialParameters = {},
 ): THREE.MeshStandardMaterial {
   const key = color + JSON.stringify(o);
-  let m = shared.get(key);
-  if (!m) {
-    m = new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
-    shared.set(key, m);
+  let material = shared.get(key);
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...o });
+    shared.set(key, material);
   }
-  return m;
+  return material;
 }
 export const metal = () => mat('#c9ced2', { metalness: 0.9, roughness: 0.3 });
 
 export function add(
-  g: THREE.Object3D,
+  object: THREE.Object3D,
   geo: THREE.BufferGeometry,
   m: THREE.Material,
   x = 0,
   y = 0,
   z = 0,
 ) {
-  const o = new THREE.Mesh(geo, m);
-  o.position.set(x, y, z);
-  o.castShadow = o.receiveShadow = true;
-  g.add(o);
-  return o;
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = mesh.receiveShadow = true;
+  object.add(mesh);
+  return mesh;
 }
 export const box = (
-  g: THREE.Object3D,
+  object: THREE.Object3D,
   w: number,
   h: number,
   d: number,
@@ -44,9 +44,9 @@ export const box = (
   x: number,
   y: number,
   z: number,
-) => add(g, new THREE.BoxGeometry(w, h, d), m, x, y, z);
+) => add(object, new THREE.BoxGeometry(w, h, d), m, x, y, z);
 export function cyl(
-  g: THREE.Object3D,
+  object: THREE.Object3D,
   r: number,
   h: number,
   m: THREE.Material,
@@ -55,57 +55,61 @@ export function cyl(
   z: number,
   axis?: 'x',
 ) {
-  const o = add(g, new THREE.CylinderGeometry(r, r, h, 32), m, x, y, z);
-  if (axis === 'x') o.rotation.z = Math.PI / 2;
-  return o;
+  const mesh = add(object, new THREE.CylinderGeometry(r, r, h, 32), m, x, y, z);
+  if (axis === 'x') mesh.rotation.z = Math.PI / 2;
+  return mesh;
 }
-export const tube = (g: THREE.Object3D, pts: THREE.Vector3[], r: number, m: THREE.Material) =>
+export const tube = (object: THREE.Object3D, pts: THREE.Vector3[], r: number, m: THREE.Material) =>
   add(
-    g,
+    object,
     new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'centripetal'), 40, r, 10),
     m,
   );
 
 export function decal(
-  g: THREE.Object3D,
+  object: THREE.Object3D,
   w: number,
   d: number,
   x: number,
   y: number,
   z: number,
   scale: number,
-  draw: (q: CanvasRenderingContext2D) => void,
+  draw: (ctx: CanvasRenderingContext2D) => void,
 ) {
-  const c = document.createElement('canvas');
-  c.width = w * scale;
-  c.height = d * scale;
-  const q = c.getContext('2d')!;
-  q.scale(scale, scale);
-  q.translate(w / 2, d / 2);
-  q.textAlign = 'center';
-  q.textBaseline = 'middle';
-  draw(q);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false });
-  m.userData.own = true;
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(w, d), m);
-  o.rotation.x = -Math.PI / 2;
-  o.position.set(x, y, z);
-  g.add(o);
-  return o;
+  const canvas = document.createElement('canvas');
+  canvas.width = w * scale;
+  canvas.height = d * scale;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.translate(w / 2, d / 2);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  draw(ctx);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  const material = new THREE.MeshBasicMaterial({
+    map: texture,
+    transparent: true,
+    depthWrite: false,
+  });
+  material.userData.own = true;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(x, y, z);
+  object.add(mesh);
+  return mesh;
 }
 
 /** Frees what a removed part used. Shared materials stay. */
 export function dispose(root: THREE.Object3D) {
-  root.traverse(o => {
-    if (!(o instanceof THREE.Mesh)) return;
-    o.geometry.dispose();
-    const m = o.material as THREE.MeshBasicMaterial;
-    if (m.userData.own) {
-      m.map?.dispose();
-      m.dispose();
+  root.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    object.geometry.dispose();
+    const material = object.material as THREE.MeshBasicMaterial;
+    if (material.userData.own) {
+      material.map?.dispose();
+      material.dispose();
     }
   });
   root.removeFromParent();

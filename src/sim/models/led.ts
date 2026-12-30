@@ -1,32 +1,45 @@
-import { amount, type Model } from '../model';
+import { ampsText, TYPICAL_LED_AMPS, voltsAcross, type Model } from '../model';
+
+const VISIBLE_AMPS = 2e-5;
+const DIM_AMPS = 0.002;
+const STEADY_MAX_AMPS = 0.0205;
+const BURN_AMPS = 0.03;
+const MAX_LIGHT = 1.7;
+
+/** Eyes notice changes in dim light more than in bright light, so brightness is not a straight line. */
+const brightness = (amps: number) =>
+  amps > VISIBLE_AMPS ? Math.min(MAX_LIGHT, (amps / TYPICAL_LED_AMPS) ** 0.45) : 0;
+
+function describe(amps: number, light: number) {
+  if (!light) return 'Dark.';
+  return amps < DIM_AMPS ? 'Lit, but dim.' : 'Lit.';
+}
 
 const model: Model = {
-  elements: p => [
+  elements: part => [
     {
-      id: 'd',
+      id: 'diode',
       kind: 'diode',
-      a: p.leg('+'),
-      b: p.leg('-'),
-      volts: p.props.volts as number,
-      amps: 0.0136,
+      a: part.leg('+'),
+      b: part.leg('-'),
+      volts: part.props.volts as number,
+      amps: TYPICAL_LED_AMPS,
       series: 6,
     },
   ],
-  flows: [['+', '-', 'd']],
-  reading(p, a) {
-    const v1 = a.volts(p.leg('+'));
-    const v2 = a.volts(p.leg('-'));
-    const amps = a.amps('d');
-    const light = amps > 2e-5 ? Math.min(1.7, (amps / 0.0136) ** 0.45) : 0;
+  flows: [['+', '-', 'diode']],
+  reading(part, answers) {
+    const amps = answers.amps('diode');
+    const light = brightness(amps);
     return {
       amps,
-      volts: v1 === null || v2 === null ? null : v1 - v2,
+      volts: voltsAcross(part, answers, '+', '-'),
       light,
-      text: !light ? 'Dark.' : amps < 0.002 ? 'Lit, but dim.' : 'Lit.',
+      text: describe(amps, light),
     };
   },
-  warnings(_, __, r) {
-    if (r.volts !== null && r.volts < -0.5)
+  warnings(_part, _answers, { amps, volts }) {
+    if (volts !== null && volts < -0.5)
       return [
         {
           id: 'backwards',
@@ -35,22 +48,22 @@ const model: Model = {
           text: 'The + side of the power reaches its short leg, so it stays dark. Turn it around: click it and press R twice.',
         },
       ];
-    if (r.amps > 0.03)
+    if (amps > BURN_AMPS)
       return [
         {
           id: 'burn',
           level: 'danger',
           title: 'Too much current for this LED',
-          text: `${amount(r.amps, 'A')} flows through it. More than about 30 mA burns out a real LED. Use a bigger resistor.`,
+          text: `${ampsText(amps)} flows through it. More than about 30 mA burns out a real LED. Use a bigger resistor.`,
         },
       ];
-    if (r.amps > 0.0205)
+    if (amps > STEADY_MAX_AMPS)
       return [
         {
           id: 'strong',
           level: 'watch',
           title: 'This LED runs a bit too strong',
-          text: `${amount(r.amps, 'A')} flows through it. About 20 mA is the most it should get for long. Use a bigger resistor.`,
+          text: `${ampsText(amps)} flows through it. About 20 mA is the most it should get for long. Use a bigger resistor.`,
         },
       ];
     return [];

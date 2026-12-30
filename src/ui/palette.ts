@@ -11,10 +11,10 @@ export interface Command {
 export function palette(commands: () => Command[]) {
   const box = $<HTMLDialogElement>('palette');
   const input = el('input', { placeholder: 'Type a part, a command or a circuit' });
-  const ul = el('ul');
+  const element = el('ul');
   input.setAttribute('aria-label', 'Find anything');
-  ul.setAttribute('role', 'listbox');
-  box.append(input, ul);
+  element.setAttribute('role', 'listbox');
+  box.append(input, element);
   let all: Command[] = [];
   let shown: Command[] = [];
   let at = 0;
@@ -22,10 +22,10 @@ export function palette(commands: () => Command[]) {
   function draw() {
     const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
     shown = all
-      .map(c => ({
-        c,
-        n: c.name.toLowerCase(),
-        t: `${c.name} ${c.kind} ${c.words ?? ''}`.toLowerCase(),
+      .map(command => ({
+        c: command,
+        n: command.name.toLowerCase(),
+        t: `${command.name} ${command.kind} ${command.words ?? ''}`.toLowerCase(),
       }))
       .filter(x => words.every(w => x.t.includes(w)))
       .sort(
@@ -35,12 +35,12 @@ export function palette(commands: () => Command[]) {
       .map(x => x.c)
       .slice(0, 40);
     at = Math.min(at, Math.max(0, shown.length - 1));
-    ul.replaceChildren(
-      ...shown.map((c, i) => {
+    element.replaceChildren(
+      ...shown.map((command, i) => {
         const li = el(
           'li',
           {
-            onclick: () => run(c),
+            onclick: () => run(command),
             onpointermove: () => {
               if (at !== i) {
                 at = i;
@@ -48,43 +48,44 @@ export function palette(commands: () => Command[]) {
               }
             },
           },
-          el('span', { textContent: c.name }),
-          el('span', { textContent: c.kind }),
+          el('span', { textContent: command.name }),
+          el('span', { textContent: command.kind }),
         );
         li.setAttribute('role', 'option');
         return li;
       }),
     );
-    if (!shown.length) ul.append(el('li', { textContent: 'Nothing matches. Try a shorter word.' }));
+    if (!shown.length)
+      element.append(el('li', { textContent: 'Nothing matches. Try a shorter word.' }));
     mark();
   }
   function mark() {
-    [...ul.children].forEach((li, i) =>
+    [...element.children].forEach((li, i) =>
       li.setAttribute('aria-selected', String(i === at && !!shown.length)),
     );
   }
-  function run(c: Command) {
+  function run(command: Command) {
     box.close();
-    c.run();
+    command.run();
   }
   input.oninput = () => {
     at = 0;
     draw();
   };
-  input.onkeydown = e => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
+  input.onkeydown = event => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
       if (!shown.length) return;
-      at = (at + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+      at = (at + (event.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
       mark();
-      ul.children[at]!.scrollIntoView({ block: 'nearest' });
-    } else if (e.key === 'Enter' && shown[at]) {
-      e.preventDefault();
+      element.children[at]!.scrollIntoView({ block: 'nearest' });
+    } else if (event.key === 'Enter' && shown[at]) {
+      event.preventDefault();
       run(shown[at]!);
     }
   };
-  box.onclick = e => {
-    if (e.target === box) box.close();
+  box.onclick = event => {
+    if (event.target === box) box.close();
   };
   return () => {
     all = commands();

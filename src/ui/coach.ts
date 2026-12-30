@@ -1,5 +1,6 @@
 // The step-by-step first build, shown right on the board.
-import { emptyCircuit, findSocket } from '../board/circuit';
+import { emptyCircuit } from '../board/circuit';
+import { findSocket } from '../board/placement';
 import { FIRST_LIGHT, stepState } from '../board/guide';
 import { locate } from '../board/locate';
 import { partDef } from '../parts';
@@ -11,7 +12,7 @@ export function coach(
   app: App,
   act: Interaction,
   tray: { point(id: string | null): void },
-  newCircuit: (c: ReturnType<typeof emptyCircuit>) => void,
+  newCircuit: (circuit: ReturnType<typeof emptyCircuit>) => void,
 ) {
   const box = $('coach');
   let step = -1;
@@ -28,8 +29,8 @@ export function coach(
     act.cancel();
   }
   function start() {
-    const c = app.editor.circuit;
-    if (c.items.length) newCircuit(emptyCircuit(app.library.freeName('My first light')));
+    const circuit = app.editor.circuit;
+    if (circuit.items.length) newCircuit(emptyCircuit(app.library.freeName('My first light')));
     app.guiding = true;
     app.selection = null;
     step = 0;
@@ -46,7 +47,9 @@ export function coach(
     lit ||= [...app.sim.readings.entries()].some(
       ([id, r]) => r.light && app.editor.item(id)?.part.startsWith('led'),
     );
-    const now = FIRST_LIGHT.findIndex(s => stepState(s, items, split, lit) !== 'done');
+    const now = FIRST_LIGHT.findIndex(
+      guideStep => stepState(guideStep, items, split, lit) !== 'done',
+    );
     const state = now < 0 ? 'todo' : stepState(FIRST_LIGHT[now]!, items, split, lit);
     const k = `${now} ${state}`;
     if (k === drawn) return;

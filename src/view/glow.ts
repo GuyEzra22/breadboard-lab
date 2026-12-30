@@ -15,27 +15,27 @@ export class GlowView {
   private halos: THREE.Sprite[] = [];
   private map: THREE.Texture;
   constructor() {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const q = c.getContext('2d')!;
-    const r = q.createRadialGradient(64, 64, 0, 64, 64, 64);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    const ctx = canvas.getContext('2d')!;
+    const r = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
     r.addColorStop(0, 'rgba(255,255,255,.95)');
     r.addColorStop(0.18, 'rgba(255,255,255,.42)');
     r.addColorStop(0.5, 'rgba(255,255,255,.09)');
     r.addColorStop(1, 'rgba(255,255,255,0)');
-    q.fillStyle = r;
-    q.fillRect(0, 0, 128, 128);
-    this.map = new THREE.CanvasTexture(c);
+    ctx.fillStyle = r;
+    ctx.fillRect(0, 0, 128, 128);
+    this.map = new THREE.CanvasTexture(canvas);
     this.group.add(...this.lights);
   }
   set(glows: Glow[]) {
-    const best = [...glows].sort((a, b) => b.strength - a.strength);
+    const best = [...glows].sort((glow, lamp) => lamp.strength - glow.strength);
     this.lights.forEach((l, i) => {
-      const g = best[i];
-      l.intensity = g ? g.strength * 95 : 0;
-      if (g) {
-        l.color.set(g.color);
-        l.position.copy(g.at).add(new THREE.Vector3(0, 1.2, 0));
+      const glow = best[i];
+      l.intensity = glow ? glow.strength * 95 : 0;
+      if (glow) {
+        l.color.set(glow.color);
+        l.position.copy(glow.at).add(new THREE.Vector3(0, 1.2, 0));
       }
     });
     while (this.halos.length < glows.length) {
@@ -52,13 +52,13 @@ export class GlowView {
       this.group.add(s);
     }
     this.halos.forEach((s, i) => {
-      const g = glows[i];
-      s.visible = !!g;
-      if (g) {
-        s.position.copy(g.at);
-        s.scale.setScalar(5 + 7 * g.strength);
-        s.material.color.set(g.color);
-        s.userData.opacity = Math.min(1, 0.25 + g.strength * 0.65);
+      const glow = glows[i];
+      s.visible = !!glow;
+      if (glow) {
+        s.position.copy(glow.at);
+        s.scale.setScalar(5 + 7 * glow.strength);
+        s.material.color.set(glow.color);
+        s.userData.opacity = Math.min(1, 0.25 + glow.strength * 0.65);
       }
     });
   }

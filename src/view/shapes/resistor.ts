@@ -23,7 +23,7 @@ const radius = (x: number) => {
   return 0.41 + 0.12 * k * k * (3 - 2 * k);
 };
 
-const shape: Shape = (g, { length, options }) => {
+const shape: Shape = (group, { length, options }) => {
   const m = length / 2;
   const wire = metal();
   const outline = Array.from({ length: 57 }, (_, i) => {
@@ -31,7 +31,7 @@ const shape: Shape = (g, { length, options }) => {
     return new THREE.Vector2(radius(x), x);
   });
   const body = add(
-    g,
+    group,
     new THREE.LatheGeometry(outline, 40),
     mat('#dcbf8a', { roughness: 0.32 }),
     m,
@@ -41,13 +41,13 @@ const shape: Shape = (g, { length, options }) => {
   body.rotation.z = -Math.PI / 2;
   const bend = Math.min(0.6, m - 1.7);
   tube(
-    g,
+    group,
     [V(0, -1.2, 0), V(0, 0.4, 0), V(bend * 0.25, 0.72, 0), V(bend, 0.75, 0), V(m - 1.4, 0.75, 0)],
     0.1,
     wire,
   );
   tube(
-    g,
+    group,
     [
       V(m + 1.4, 0.75, 0),
       V(length - bend, 0.75, 0),
@@ -64,7 +64,7 @@ const shape: Shape = (g, { length, options }) => {
       c === 'gold'
         ? mat('#c9962a', { metalness: 0.75, roughness: 0.35 })
         : mat(PAINT[c]!, { roughness: 0.3 });
-    cyl(g, radius(x) + 0.018, 0.22, paint, m + x, 0.75, 0, 'x');
+    cyl(group, radius(x) + 0.018, 0.22, paint, m + x, 0.75, 0, 'x');
   });
 };
 export default shape;

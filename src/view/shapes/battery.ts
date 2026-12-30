@@ -13,15 +13,15 @@ const cable = (s: number) => [
   V(-4.6, 0, s * 0.3),
 ];
 
-export function plug(g: THREE.Group) {
+export function plug(group: THREE.Group) {
   const black = mat('#1b1d20', { roughness: 0.55 });
-  cyl(g, 1.55, 4.2, black, -2.3, 0, 0, 'x');
-  cyl(g, 1.02, 2.6, metal(), 0.7, 0, 0, 'x');
-  cyl(g, 0.8, 1.4, black, -4.9, 0, 0, 'x');
+  cyl(group, 1.55, 4.2, black, -2.3, 0, 0, 'x');
+  cyl(group, 1.02, 2.6, metal(), 0.7, 0, 0, 'x');
+  cyl(group, 0.8, 1.4, black, -4.9, 0, 0, 'x');
 }
-const shape: Shape = g => {
+const shape: Shape = group => {
   add(
-    g,
+    group,
     new RoundedBoxGeometry(13, 6.9, 10.4, 4, 0.5),
     mat('#c9672a', { metalness: 0.35, roughness: 0.35 }),
     -22.3,
@@ -29,22 +29,22 @@ const shape: Shape = g => {
     0,
   );
   add(
-    g,
+    group,
     new RoundedBoxGeometry(5.8, 6.9, 10.4, 4, 0.5),
     mat('#20262b', { metalness: 0.35, roughness: 0.35 }),
     -13.1,
     Y,
     0,
   );
-  add(g, new RoundedBoxGeometry(1.5, 5, 9.4, 3, 0.3), mat('#1b1d20'), -9.4, Y, 0);
-  decal(g, 12, 8, -22.3, Y + 3.48, 0, 40, q => {
-    q.fillStyle = '#fff';
-    q.font = '700 5px "Barlow Semi Condensed", sans-serif';
-    q.fillText('9V', 0, 0.2);
+  add(group, new RoundedBoxGeometry(1.5, 5, 9.4, 3, 0.3), mat('#1b1d20'), -9.4, Y, 0);
+  decal(group, 12, 8, -22.3, Y + 3.48, 0, 40, ctx => {
+    ctx.fillStyle = '#fff';
+    ctx.font = '700 5px "Barlow Semi Condensed", sans-serif';
+    ctx.fillText('9V', 0, 0.2);
   });
-  plug(g);
-  tube(g, cable(1), 0.3, mat('#17191b', { roughness: 0.45 }));
-  tube(g, cable(-1), 0.3, mat('#d92b2b', { roughness: 0.45 }));
+  plug(group);
+  tube(group, cable(1), 0.3, mat('#17191b', { roughness: 0.45 }));
+  tube(group, cable(-1), 0.3, mat('#d92b2b', { roughness: 0.45 }));
 };
 export default shape;
 /** Out through the red cable, back through the black one. */

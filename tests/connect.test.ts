@@ -13,7 +13,7 @@ const item = (part: string, holes: string[]): Item => ({
   props: {},
 });
 const STEPS = FIRST_LIGHT.slice(0, 5); // the ones that place parts in holes, before the power goes on
-const built = STEPS.map(s => item(s.part!, s.holes!));
+const built = STEPS.map(step => item(step.part!, step.holes!));
 const strips = (items: Item[], from: string, split = false) =>
   trace(items, partDef, from, split).strips.sort();
 
@@ -65,11 +65,11 @@ describe('what is joined to what', () => {
 
 describe('the first-build guide', () => {
   it('uses only parts you can place, in spots that fit together', () => {
-    for (const s of FIRST_LIGHT)
-      if (s.part) expect(partDef(s.part)).toMatchObject({ pins: expect.anything() });
-    const holes = FIRST_LIGHT.flatMap(s => s.holes ?? []);
+    for (const step of FIRST_LIGHT)
+      if (step.part) expect(partDef(step.part)).toMatchObject({ pins: expect.anything() });
+    const holes = FIRST_LIGHT.flatMap(step => step.holes ?? []);
     expect(new Set(holes).size).toBe(holes.length);
-    for (const s of STEPS) expect(stepState(s, built)).toBe('done');
+    for (const step of STEPS) expect(stepState(step, built)).toBe('done');
   });
   it('really lights the LED when every step is done', () => {
     const all = [
@@ -81,7 +81,7 @@ describe('the first-build guide', () => {
       },
       item('battery-9v', ['@m.in+', '@m.in-']),
     ];
-    for (const s of FIRST_LIGHT.slice(5, 8)) expect(stepState(s, all)).toBe('done');
+    for (const step of FIRST_LIGHT.slice(5, 8)) expect(stepState(step, all)).toBe('done');
     const lit = (pressed: string[]) =>
       [...simulate(all, partDef, { pressed: new Set(pressed) }).readings].some(
         ([id, r]) => id.startsWith('led') && !!r.light,

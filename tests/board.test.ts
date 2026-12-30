@@ -3,14 +3,14 @@ import { HOLES, hole, holeAt, joinedHoles, nearestHole, stripOf } from '../src/b
 
 const joined = (id: string, split = false) =>
   joinedHoles(id, split)
-    .map(h => h.id)
+    .map(found => found.id)
     .sort();
 
 describe('the breadboard', () => {
   it('has 830 different holes in different places', () => {
     expect(HOLES).toHaveLength(830);
-    expect(new Set(HOLES.map(h => h.id)).size).toBe(830);
-    expect(new Set(HOLES.map(h => `${h.x},${h.z}`)).size).toBe(830);
+    expect(new Set(HOLES.map(found => found.id)).size).toBe(830);
+    expect(new Set(HOLES.map(found => `${found.x},${found.z}`)).size).toBe(830);
   });
   it('joins a-e and f-j in each column, but not across the groove', () => {
     expect(joined('c15')).toEqual(['a15', 'b15', 'c15', 'd15', 'e15']);

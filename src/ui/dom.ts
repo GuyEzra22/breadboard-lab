@@ -22,19 +22,19 @@ export function key(
   return el('button', { onclick, className, title }, icon(iconName), label);
 }
 export function closeKey(onclick: () => void) {
-  const b = el('button', { className: 'close', onclick, title: 'Close' }, icon('close'));
-  b.setAttribute('aria-label', 'Close');
-  return b;
+  const button = el('button', { className: 'close', onclick, title: 'Close' }, icon('close'));
+  button.setAttribute('aria-label', 'Close');
+  return button;
 }
 
 let timer = 0;
 export function toast(text: string, ms = 4500) {
-  const t = $('toast');
-  t.textContent = text;
-  t.hidden = false;
+  const element = $('toast');
+  element.textContent = text;
+  element.hidden = false;
   clearTimeout(timer);
   timer = window.setTimeout(() => {
-    t.hidden = true;
+    element.hidden = true;
   }, ms);
 }
 
@@ -54,10 +54,10 @@ export const WIRE_COLORS: [name: string, color: string][] = [
 ];
 export function swatches(current: string, pick: (color: string) => void) {
   return WIRE_COLORS.map(([name, color]) => {
-    const b = el('button', { className: 'swatch', title: name, onclick: () => pick(color) });
-    b.style.background = color;
-    b.setAttribute('aria-label', `${name} wire`);
-    b.setAttribute('aria-pressed', String(color === current));
-    return b;
+    const button = el('button', { className: 'swatch', title: name, onclick: () => pick(color) });
+    button.style.background = color;
+    button.setAttribute('aria-label', `${name} wire`);
+    button.setAttribute('aria-pressed', String(color === current));
+    return button;
   });
 }

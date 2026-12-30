@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import type { Item } from '../src/board/circuit';
+import { hole, stripOf } from '../src/board/holes';
+import { Editor } from '../src/board/history';
 import {
   defaultOffsets,
   findPlacement,
   placementProblem,
   rotateItem,
-  type Item,
-} from '../src/board/circuit';
-import { hole, stripOf } from '../src/board/holes';
-import { Editor } from '../src/board/history';
+} from '../src/board/placement';
 import { partDef } from '../src/parts';
 
 const item = (part: string, holes: string[], id = holes.join(), rot = 0): Item => ({
@@ -36,8 +36,8 @@ describe('placing parts', () => {
   });
   it('snaps the button across the groove', () => {
     const def = partDef('push-button')!;
-    const p = findPlacement([], partDef, def, defaultOffsets(def), 0, { x: -17.3, z: 3 });
-    expect(p.holes).toEqual(['e15', 'f15', 'e17', 'f17']);
+    const placement = findPlacement([], partDef, def, defaultOffsets(def), 0, { x: -17.3, z: 3 });
+    expect(placement.holes).toEqual(['e15', 'f15', 'e17', 'f17']);
   });
   it('does not let two buttons bump into each other', () => {
     expect(problem([button], 'push-button', ['e16', 'f16', 'e18', 'f18'])).toMatch(/bump/);
@@ -45,22 +45,22 @@ describe('placing parts', () => {
   });
   it('says why when a part is dropped off the board', () => {
     const def = partDef('push-button')!;
-    const p = findPlacement([], partDef, def, defaultOffsets(def), 0, { x: 60, z: 40 });
-    expect(p.holes).toBeNull();
-    expect(p.problem).toMatch(/hole under it/);
+    const placement = findPlacement([], partDef, def, defaultOffsets(def), 0, { x: 60, z: 40 });
+    expect(placement.holes).toBeNull();
+    expect(placement.problem).toMatch(/hole under it/);
   });
 });
 
 describe('turning parts', () => {
   it('keeps a turned button on real holes with the same leg spacing', () => {
-    let b = button;
+    let other = button;
     for (let i = 0; i < 4; i++) {
-      const r = rotateItem([b], partDef, b)!;
+      const r = rotateItem([other], partDef, other)!;
       expect(r).not.toBeNull();
       const [a1, , , b2] = r.holes.map(h => hole(h)!);
       expect(Math.hypot(a1!.x - b2!.x, a1!.z - b2!.z)).toBeCloseTo(Math.hypot(2, 3));
       expect(problem([], 'push-button', r.holes, r.rot)).toBeNull();
-      b = r;
+      other = r;
     }
   });
   it('swaps an LED’s legs after two quarter turns', () => {

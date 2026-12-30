@@ -1,22 +1,19 @@
 // Mouse and keyboard on the 3D board: placing, moving, drawing wires, selecting.
+import { isLoose, newId, type Item } from '../board/circuit';
+import { center, turned, type Point } from '../board/geometry';
 import {
-  centre,
   defaultOffsets,
   findPlacement,
   findSocket,
-  isLoose,
-  newId,
   offsetsOf,
   placementProblem,
   rotateItem,
-  turned,
-  type Item,
   type Placement,
-} from '../board/circuit';
+} from '../board/placement';
 import { metalOf, stripName } from '../board/connect';
-import { hole, holeAt, nearestHole, type Point } from '../board/holes';
+import { hole, holeAt, nearestHole } from '../board/holes';
 import { locate, locName, parsePost, postOf, type Spot } from '../board/locate';
-import { amount } from '../sim/model';
+import { ampsText, voltsText } from '../sim/model';
 import { partDef } from '../parts';
 import type { PartDef } from '../parts/types';
 import type { App } from './app';
@@ -57,13 +54,13 @@ export class Interaction {
     // Capture phase: this must run before the camera controls see the click.
     stage.addEventListener(
       'pointerdown',
-      e => {
-        if (e.target === canvas) this.onDown(e);
+      event => {
+        if (event.target === canvas) this.onDown(event);
       },
       { capture: true },
     );
-    addEventListener('pointermove', e => this.onMove(e));
-    addEventListener('pointerup', e => this.onUp(e, e.target === canvas));
+    addEventListener('pointermove', event => this.onMove(event));
+    addEventListener('pointerup', event => this.onUp(event, event.target === canvas));
     addEventListener('pointercancel', () => this.cancel());
     canvas.addEventListener('pointerleave', () => {
       this.tip(null);
@@ -106,9 +103,9 @@ export class Interaction {
     }
     if (picture) {
       // One part, in the hand, until the mouse is over the bench.
-      const c = el('canvas');
-      this.app.studio.pile(def, 1, c, 300, 220);
-      $<HTMLImageElement>('held').src = c.toDataURL();
+      const canvas = el('canvas');
+      this.app.studio.pile(def, 1, canvas, 300, 220);
+      $<HTMLImageElement>('held').src = canvas.toDataURL();
     }
     this.app.sound.play('pick');
     this.setMode({ type: 'carry', def, offsets: defaultOffsets(def), rot: 0, held });
@@ -180,10 +177,10 @@ export class Interaction {
     if (strip === this.lit) return;
     const sameMetal = id && this.lit.split('|')[0] === strip.split('|')[0];
     this.lit = strip;
-    const t = id ? this.app.trace(id) : null;
+    const trace = id ? this.app.trace(id) : null;
     // Moving along the same strip only moves the marker. The light doesn't start again.
-    if (t && sameMetal) for (const k of t.holes.keys()) t.holes.set(k, -40);
-    this.app.scene.board.highlight(t?.holes ?? [], 'joined', id ?? undefined);
+    if (trace && sameMetal) for (const k of trace.holes.keys()) trace.holes.set(k, -40);
+    this.app.scene.board.highlight(trace?.holes ?? [], 'joined', id ?? undefined);
     this.app.scene.wake();
   }
   private targets(holes: string[], ok: boolean) {
@@ -204,13 +201,17 @@ export class Interaction {
     }
   }
 
-  private tip(id: string | null, e?: PointerEvent, part?: { id: string; action?: string } | null) {
+  private tip(
+    id: string | null,
+    event?: PointerEvent,
+    part?: { id: string; action?: string } | null,
+  ) {
     const tip = $('tip');
     const item = part && this.app.editor.item(part.id);
-    tip.hidden = !(id || item) || !e;
-    if (!e) return;
+    tip.hidden = !(id || item) || !event;
+    if (!event) return;
     if (item) {
-      const r = this.app.sim.readings.get(item.id);
+      const reading = this.app.sim.readings.get(item.id);
       const does = {
         switch: item.props.on ? 'Click to switch off' : 'Click to switch on',
         press: 'Click and hold to press',
@@ -220,13 +221,15 @@ export class Interaction {
       tip.replaceChildren(
         el('b', { textContent: partDef(item.part)!.name }),
         ...[
-          r && Math.abs(r.amps) > 1e-6 ? `${amount(Math.abs(r.amps), 'A')} flows through it` : '',
+          reading && Math.abs(reading.amps) > 1e-6
+            ? `${ampsText(Math.abs(reading.amps))} flows through it`
+            : '',
           does ?? '',
         ]
           .filter(Boolean)
           .map(t => el('div', { textContent: t })),
       );
-      this.moveTip(tip, e);
+      this.moveTip(tip, event);
       return;
     }
     if (!id) return;
@@ -252,24 +255,24 @@ export class Interaction {
       el('b', {
         textContent:
           (name.includes('rail') ? name[0]!.toUpperCase() + name.slice(1) : name) +
-          (v === null ? '' : `: ${amount(v, 'V')}`),
+          (v === null ? '' : `: ${voltsText(v)}`),
       }),
       ...lines.map(t => el('div', { textContent: t })),
     );
-    this.moveTip(tip, e);
+    this.moveTip(tip, event);
   }
-  private moveTip(tip: HTMLElement, e: PointerEvent) {
-    const flip = e.clientX > innerWidth - 320;
-    tip.style.transform = `translate(${e.clientX + (flip ? -18 : 18)}px,${e.clientY + 20}px) translate(${flip ? '-100%' : '0'},0)`;
+  private moveTip(tip: HTMLElement, event: PointerEvent) {
+    const flip = event.clientX > innerWidth - 320;
+    tip.style.transform = `translate(${event.clientX + (flip ? -18 : 18)}px,${event.clientY + 20}px) translate(${flip ? '-100%' : '0'},0)`;
   }
 
   /** The metal pin or hole under the mouse. Pins stand above the holes, so they win. */
-  private targetUnder(e: PointerEvent): Target | undefined {
-    const post = this.app.scene.pickPost(e);
+  private targetUnder(event: PointerEvent): Target | undefined {
+    const post = this.app.scene.pickPost(event);
     if (post) return { id: post, ...locate(post, this.app.editor.circuit.items, partDef)! };
-    const p = this.app.scene.pickSurface(e);
-    const h = p && nearestHole(p);
-    return h ? { ...h, y: 0 } : undefined;
+    const p = this.app.scene.pickSurface(event);
+    const found = p && nearestHole(p);
+    return found ? { ...found, y: 0 } : undefined;
   }
   /** Picks the wire that fits both ends, and puts its ends in the right order. */
   private wireFor(a: string, b: string): { def: PartDef; ends: string[] } {
@@ -279,16 +282,16 @@ export class Interaction {
       : { def: partDef(WIRE)!, ends: [a, b] };
   }
 
-  private onDown(e: PointerEvent) {
+  private onDown(event: PointerEvent) {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    if (e.button !== 0) return;
-    this.down = [e.clientX, e.clientY];
+    if (event.button !== 0) return;
+    this.down = [event.clientX, event.clientY];
     if (this.mode.type !== 'idle') return;
     const { scene, editor } = this.app;
-    const start = scene.pickSurface(e);
-    const leg = scene.pickLeg(e);
+    const start = scene.pickSurface(event);
+    const leg = scene.pickLeg(event);
     const sel = this.app.selectedItem;
-    const hit = leg !== null && sel ? { id: sel.id } : scene.pick(e);
+    const hit = leg !== null && sel ? { id: sel.id } : scene.pick(event);
     const item = editor.item(hit?.id ?? null);
     if (!item || !start) return;
     if (hit && 'action' in hit && hit.action === 'press') {
@@ -300,33 +303,33 @@ export class Interaction {
     scene.orbit.enabled = false;
   }
 
-  private onMove(e: PointerEvent) {
-    this.last = e;
+  private onMove(event: PointerEvent) {
+    this.last = event;
     const m = this.mode;
     const { scene, editor } = this.app;
     const items = editor.circuit.items;
-    const over = e.target === this.canvas;
+    const over = event.target === this.canvas;
     if (m.type === 'idle') {
-      if (!over || e.buttons) {
-        if (e.buttons) this.tip(null);
+      if (!over || event.buttons) {
+        if (event.buttons) this.tip(null);
         return;
       }
-      const hit = scene.pick(e);
-      const h = hit && !scene.pickPost(e) ? undefined : this.targetUnder(e);
+      const hit = scene.pick(event);
+      const h = hit && !scene.pickPost(event) ? undefined : this.targetUnder(event);
       scene.setHover(h ? null : (hit?.id ?? null));
       if (h) this.light(h.id);
       else this.rest();
-      this.tip(h?.id ?? null, e, h ? null : hit);
+      this.tip(h?.id ?? null, event, h ? null : hit);
       this.canvas.style.cursor = hit?.action ? 'pointer' : hit ? 'grab' : '';
       return;
     }
     if (m.type === 'wire') {
-      const h = over ? this.targetUnder(e) : undefined;
+      const h = over ? this.targetUnder(event) : undefined;
       this.light(h?.id ?? m.from ?? null);
-      this.tip(h?.id ?? null, e);
+      this.tip(h?.id ?? null, event);
       if (!m.from) return;
       const a = locate(m.from, items, partDef)!;
-      const b = h ?? scene.pickSurface(e);
+      const b = h ?? scene.pickSurface(event);
       if (!over || !b || Math.hypot(b.x - a.x, b.z - a.z) < 0.5) {
         scene.setGhost(null);
         return;
@@ -341,13 +344,14 @@ export class Interaction {
     }
     if (m.type === 'carry') {
       const p =
-        over || (m.held && !$('tray').contains(document.elementFromPoint(e.clientX, e.clientY)))
-          ? scene.pickSurface(e)
+        over ||
+        (m.held && !$('tray').contains(document.elementFromPoint(event.clientX, event.clientY)))
+          ? scene.pickSurface(event)
           : null;
       const held = $('held');
       held.hidden = !!p || !m.held;
       if (!p) {
-        held.style.transform = `translate(${e.clientX}px,${e.clientY}px) translate(-50%,-55%)`;
+        held.style.transform = `translate(${event.clientX}px,${event.clientY}px) translate(-50%,-55%)`;
         m.spot = undefined;
         scene.setGhost(null);
         this.light(null);
@@ -365,13 +369,13 @@ export class Interaction {
         );
         return;
       }
-      const c = centre(m.offsets);
-      const first = { x: p.x - c.x, z: p.z - c.z };
+      const point = center(m.offsets);
+      const first = { x: p.x - point.x, z: p.z - point.z };
       m.spot = findPlacement(items, partDef, m.def, m.offsets, m.rot, first);
       this.preview(
         m.def,
         m.spot,
-        m.offsets.map(o => ({ x: first.x + o.x, z: first.z + o.z })),
+        m.offsets.map(start => ({ x: first.x + start.x, z: first.z + start.z })),
         m.rot,
         m.def.props,
       );
@@ -379,7 +383,7 @@ export class Interaction {
     }
     // Moving a placed part, or one of its legs.
     if (!m.active) {
-      if (Math.hypot(e.clientX - m.downAt[0], e.clientY - m.downAt[1]) < 5) return;
+      if (Math.hypot(event.clientX - m.downAt[0], event.clientY - m.downAt[1]) < 5) return;
       // Plugs and wires on pins stay put as a whole. Their free ends can still be dragged.
       if (m.leg === null && !isLoose(m.item)) return;
       m.active = true;
@@ -390,18 +394,18 @@ export class Interaction {
       this.app.selection = { type: 'item', id: m.item.id };
       this.app.changed();
     }
-    const p = scene.pickSurface(e);
+    const p = scene.pickSurface(event);
     const def = partDef(m.item.part)!;
     if (!p) return;
     if (m.leg !== null) {
-      const h =
+      const found =
         def.pins[m.leg]!.fits === 'post'
-          ? (t => (t && parsePost(t.id) ? t : undefined))(this.targetUnder(e))
+          ? (t => (t && parsePost(t.id) ? t : undefined))(this.targetUnder(event))
           : nearestHole(p);
       const pts: (Point & { y?: number })[] = m.item.holes.map(x => locate(x, items, partDef)!);
       const ids: (string | undefined)[] = [...m.item.holes];
-      pts[m.leg] = h ?? p;
-      ids[m.leg] = h?.id;
+      pts[m.leg] = found ?? p;
+      ids[m.leg] = found?.id;
       const problem = placementProblem(items, partDef, def, ids, m.item.rot, m.item.id);
       m.spot = { points: pts, holes: problem ? null : (ids as string[]), problem };
       if (Math.hypot(pts[1]!.x - pts[0]!.x, pts[1]!.z - pts[0]!.z) < 0.5) {
@@ -411,14 +415,14 @@ export class Interaction {
       this.targets(m.spot.holes ?? [], true);
       scene.setGhost(def, pts, m.item.rot, m.item.props, m.spot.holes ? 'ok' : 'bad');
     } else {
-      const f = hole(m.item.holes[0]!)!;
-      const first = { x: f.x + p.x - m.start.x, z: f.z + p.z - m.start.z };
+      const found = hole(m.item.holes[0]!)!;
+      const first = { x: found.x + p.x - m.start.x, z: found.z + p.z - m.start.z };
       const offs = offsetsOf(m.item);
       m.spot = findPlacement(items, partDef, def, offs, m.item.rot, first, m.item.id);
       this.preview(
         def,
         m.spot,
-        offs.map(o => ({ x: first.x + o.x, z: first.z + o.z })),
+        offs.map(point => ({ x: first.x + point.x, z: first.z + point.z })),
         m.item.rot,
         m.item.props,
       );
@@ -432,17 +436,20 @@ export class Interaction {
     rot: number,
     props: Item['props'] = {},
   ) {
-    const over = spot.points.map(p => holeAt(p.x, p.z)?.id).filter(h => !!h) as string[];
+    const over = spot.points
+      .map(point => holeAt(point.x, point.z)?.id)
+      .filter(h => !!h) as string[];
     const state = spot.holes ? 'ok' : over.length ? 'bad' : 'float';
     this.targets(state === 'float' ? [] : over, state === 'ok');
     this.app.scene.setGhost(def, state === 'float' ? free : spot.points, rot, props, state);
   }
 
-  private onUp(e: PointerEvent, onCanvas: boolean) {
-    if (e.button !== 0) return;
+  private onUp(event: PointerEvent, onCanvas: boolean) {
+    if (event.button !== 0) return;
     const m = this.mode;
     const { app } = this;
-    const still = !!this.down && Math.hypot(e.clientX - this.down[0], e.clientY - this.down[1]) < 5;
+    const still =
+      !!this.down && Math.hypot(event.clientX - this.down[0], event.clientY - this.down[1]) < 5;
     this.down = null;
 
     if (m.type === 'move') {
@@ -452,7 +459,7 @@ export class Interaction {
       this.pressedAt = 0;
       app.press(null);
       if (!m.active) {
-        const hit = app.scene.pick(e);
+        const hit = app.scene.pick(event);
         const action = hit?.id === m.item.id ? hit.action : undefined;
         if (action === 'switch') {
           app.setProp(m.item.id, 'on', !m.item.props.on);
@@ -481,8 +488,8 @@ export class Interaction {
     }
     if (m.type === 'carry') {
       if (m.held) {
-        this.onMove(e);
-        if ($('tray').contains(e.target as Node)) {
+        this.onMove(event);
+        if ($('tray').contains(event.target as Node)) {
           this.cancel();
           return;
         }
@@ -508,7 +515,7 @@ export class Interaction {
       return;
     }
     if (!onCanvas || !still) return;
-    const h = this.targetUnder(e);
+    const h = this.targetUnder(event);
     if (m.type === 'wire') {
       if (!h) {
         app.no('Click right on a hole.');
@@ -559,7 +566,7 @@ export class Interaction {
   rotate() {
     const m = this.mode;
     if (m.type === 'carry') {
-      m.offsets = m.offsets.map(o => turned(o, 1));
+      m.offsets = m.offsets.map(point => turned(point, 1));
       m.rot = (m.rot + 1) % 4;
       this.app.sound.play('tap');
       if (this.last) this.onMove(this.last);
@@ -571,10 +578,10 @@ export class Interaction {
       this.app.no('This one can’t turn. It follows the part it’s plugged into.');
       return;
     }
-    const r = rotateItem(this.app.editor.circuit.items, partDef, item);
-    if (r) {
+    const other = rotateItem(this.app.editor.circuit.items, partDef, item);
+    if (other) {
       this.app.sound.play('place');
-      this.app.editor.replace(r);
+      this.app.editor.replace(other);
     } else this.app.no('There is no room to turn it here. Move it first.');
   }
   removeSelected() {
@@ -589,22 +596,22 @@ export class Interaction {
     const i = this.app.selectedItem;
     const def = i && partDef(i.part)!;
     if (!i || !def || this.mode.type !== 'idle' || !isLoose(i) || !this.app.hasLeft(def)) return;
-    const f = hole(i.holes[0]!)!;
-    const p = findPlacement(
+    const found = hole(i.holes[0]!)!;
+    const placement = findPlacement(
       this.app.editor.circuit.items,
       partDef,
       def,
       offsetsOf(i),
       i.rot,
-      { x: f.x + 4, z: f.z },
+      { x: found.x + 4, z: found.z },
       undefined,
       14,
     );
-    if (!p.holes) {
+    if (!placement.holes) {
       this.app.no('There is no free spot nearby for a copy.');
       return;
     }
-    const copy: Item = { ...i, id: newId(), holes: p.holes, props: { ...i.props } };
+    const copy: Item = { ...i, id: newId(), holes: placement.holes, props: { ...i.props } };
     this.app.sound.play('place');
     this.app.selection = { type: 'item', id: copy.id };
     this.app.editor.add(copy);

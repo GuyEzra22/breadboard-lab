@@ -1,5 +1,6 @@
 // Dots that run along the wires and parts where current flows. More current means faster dots.
 import * as THREE from 'three';
+import { TYPICAL_LED_AMPS } from '../sim/model';
 
 export interface FlowPath {
   points: THREE.Vector3[];
@@ -41,8 +42,8 @@ export class FlowView {
       .filter(p => p.amps > 2e-5)
       .map(({ points, amps }) => {
         let length = 0;
-        const ends = points.slice(1).map((p, i) => (length += p.distanceTo(points[i]!)));
-        const strength = Math.sqrt(amps / 0.0136);
+        const ends = points.slice(1).map((point, i) => (length += point.distanceTo(points[i]!)));
+        const strength = Math.sqrt(amps / TYPICAL_LED_AMPS);
         const dots = Math.min(left, Math.max(1, Math.round(length / GAP)));
         left -= dots;
         return {
@@ -66,23 +67,23 @@ export class FlowView {
     this.place();
   }
   private place() {
-    const M = new THREE.Matrix4();
-    const p = new THREE.Vector3();
+    const matrix = new THREE.Matrix4();
+    const point = new THREE.Vector3();
     let n = 0;
-    for (const t of this.tracks)
-      for (let k = 0; k < t.dots; k++) {
-        const s = (this.time * t.speed + (k * t.length) / t.dots) % t.length;
+    for (const track of this.tracks)
+      for (let k = 0; k < track.dots; k++) {
+        const s = (this.time * track.speed + (k * track.length) / track.dots) % track.length;
         let i = 0;
-        while (i < t.ends.length - 1 && t.ends[i]! < s) i++;
-        const from = i ? t.ends[i - 1]! : 0;
-        p.lerpVectors(
-          t.points[i]!,
-          t.points[i + 1]!,
-          (s - from) / Math.max(1e-6, t.ends[i]! - from),
+        while (i < track.ends.length - 1 && track.ends[i]! < s) i++;
+        const from = i ? track.ends[i - 1]! : 0;
+        point.lerpVectors(
+          track.points[i]!,
+          track.points[i + 1]!,
+          (s - from) / Math.max(1e-6, track.ends[i]! - from),
         );
         // Smaller up close, so the dots don't cover the parts.
-        const size = t.size * Math.min(1, Math.max(0.35, p.distanceTo(this.eye) / 60));
-        this.mesh.setMatrixAt(n++, M.makeScale(size, size, size).setPosition(p));
+        const size = track.size * Math.min(1, Math.max(0.35, point.distanceTo(this.eye) / 60));
+        this.mesh.setMatrixAt(n++, matrix.makeScale(size, size, size).setPosition(point));
       }
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;

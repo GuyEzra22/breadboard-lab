@@ -92,51 +92,51 @@ export class Bench {
 function matTexture() {
   const S = 26;
   const { w, d } = MAT;
-  const c = document.createElement('canvas');
-  c.width = w * S;
-  c.height = d * S;
-  const q = c.getContext('2d')!;
-  q.scale(S, S);
-  q.beginPath();
-  q.roundRect(0.3, 0.3, w - 0.6, d - 0.6, 2.4);
-  q.fillStyle = '#1f7099';
-  q.fill();
-  q.clip();
+  const canvas = document.createElement('canvas');
+  canvas.width = w * S;
+  canvas.height = d * S;
+  const ctx = canvas.getContext('2d')!;
+  ctx.scale(S, S);
+  ctx.beginPath();
+  ctx.roundRect(0.3, 0.3, w - 0.6, d - 0.6, 2.4);
+  ctx.fillStyle = '#1f7099';
+  ctx.fill();
+  ctx.clip();
   const m = 4;
   const line = (x0: number, y0: number, x1: number, y1: number, t: number, a: number) => {
-    q.strokeStyle = `rgba(214,240,252,${a})`;
-    q.lineWidth = t;
-    q.beginPath();
-    q.moveTo(x0, y0);
-    q.lineTo(x1, y1);
-    q.stroke();
+    ctx.strokeStyle = `rgba(214,240,252,${a})`;
+    ctx.lineWidth = t;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.stroke();
   };
   for (let x = 0; x <= w - 2 * m; x++)
     line(m + x, m, m + x, d - m, x % 10 ? 0.03 : 0.09, x % 10 ? (x % 5 ? 0.1 : 0.22) : 0.42);
   for (let y = 0; y <= d - 2 * m; y++)
     line(m, m + y, w - m, m + y, y % 10 ? 0.03 : 0.09, y % 10 ? (y % 5 ? 0.1 : 0.22) : 0.42);
-  q.fillStyle = 'rgba(224,244,253,.8)';
-  q.textAlign = 'center';
-  q.textBaseline = 'middle';
-  q.font = '600 1.7px "Barlow Semi Condensed", sans-serif';
+  ctx.fillStyle = 'rgba(224,244,253,.8)';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '600 1.7px "Barlow Semi Condensed", sans-serif';
   for (let x = 0; x <= w - 2 * m; x += 10)
-    for (const y of [2.1, d - 2.1]) q.fillText(String(x / 10), m + x, y);
+    for (const y of [2.1, d - 2.1]) ctx.fillText(String(x / 10), m + x, y);
   for (let y = 10; y < d - 2 * m; y += 10)
-    for (const x of [2.1, w - 2.1]) q.fillText(String(y / 10), x, d - m - y);
+    for (const x of [2.1, w - 2.1]) ctx.fillText(String(y / 10), x, d - m - y);
   for (let x = 0; x < w - 2 * m; x++)
     for (const [y, s] of [
       [m, -1],
       [d - m, 1],
     ] as const)
       line(m + x, y, m + x, y + s * (x % 5 ? 0.45 : 0.8), 0.06, 0.7);
-  q.textAlign = 'right';
-  q.font = '600 3.4px "Barlow Semi Condensed", sans-serif';
-  q.fillStyle = 'rgba(224,244,253,.55)';
-  q.fillText('Breadboard Lab', w - m - 1.4, d - m - 5);
-  q.font = '500 1.45px "Barlow Semi Condensed", sans-serif';
-  q.fillText('1 square = 1 hole apart (2.54 mm)', w - m - 1.4, d - m - 2.2);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 16;
-  return t;
+  ctx.textAlign = 'right';
+  ctx.font = '600 3.4px "Barlow Semi Condensed", sans-serif';
+  ctx.fillStyle = 'rgba(224,244,253,.55)';
+  ctx.fillText('Breadboard Lab', w - m - 1.4, d - m - 5);
+  ctx.font = '500 1.45px "Barlow Semi Condensed", sans-serif';
+  ctx.fillText('1 square = 1 hole apart (2.54 mm)', w - m - 1.4, d - m - 2.2);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 16;
+  return texture;
 }

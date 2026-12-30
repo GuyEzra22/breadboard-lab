@@ -17,24 +17,26 @@ export function alerts(app: App) {
             items: [],
           },
         ];
-    const key = JSON.stringify(list.map(w => [w.id, w.text]));
+    const key = JSON.stringify(list.map(warning => [warning.id, warning.text]));
     if (key === shown) return;
-    const worse = list.some(w => w.level === 'danger' && !shown.includes(JSON.stringify(w.id)));
+    const worse = list.some(
+      warning => warning.level === 'danger' && !shown.includes(JSON.stringify(warning.id)),
+    );
     if (worse && shown) app.sound.play('no');
     shown = key;
     box.hidden = !list.length;
-    const cards = list.slice(0, 3).map((w, i) =>
+    const cards = list.slice(0, 3).map((warning, i) =>
       el(
         'button',
         {
-          className: `alert${w.level === 'danger' ? ' hot' : ''}`,
+          className: `alert${warning.level === 'danger' ? ' hot' : ''}`,
           onclick: () => {
-            const id = w.items[0];
+            const id = warning.items[0];
             if (id) app.select({ type: 'item', id });
           },
         },
-        el('strong', { textContent: w.title }),
-        ...(i < 2 ? [el('span', { textContent: w.text })] : []),
+        el('strong', { textContent: warning.title }),
+        ...(i < 2 ? [el('span', { textContent: warning.text })] : []),
       ),
     );
     if (list.length > 3)

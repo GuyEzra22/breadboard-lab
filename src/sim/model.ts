@@ -2,6 +2,7 @@
 import type { Props } from '../parts/types';
 import type { Element, RegulatorState } from './solver';
 
+/** The placed part a model works on. */
 export interface PartInput {
   item: string;
   name: string;
@@ -13,6 +14,8 @@ export interface PartInput {
   /** True while someone holds this part down. */
   pressed: boolean;
 }
+
+/** What the solver found, as seen by one part. */
 export interface Answers {
   volts(leg: string): number | null;
   /** Current through one of this part's elements. */
@@ -30,32 +33,54 @@ export interface Reading {
   /** What it's doing, in simple words. */
   text?: string;
 }
+
 export interface Warning {
   id: string;
   /** danger: something would break or get hot. watch: it won't work as you expect. */
   level: 'danger' | 'watch';
   title: string;
   text: string;
+  /** The parts it is about. */
   items: string[];
+  /** Ids of warnings this one already explains, so they aren't shown too. */
+  explains?: string[];
 }
 
+export type ModelWarning = Omit<Warning, 'items' | 'explains'> & {
+  /** Points at the wires and buttons that carry the most current, not at this part. */
+  blamesConductors?: boolean;
+};
+
 export interface Model {
-  elements(p: PartInput): Element[];
-  reading(p: PartInput, a: Answers): Reading;
-  warnings?(p: PartInput, a: Answers, r: Reading): Omit<Warning, 'items'>[];
+  elements(part: PartInput): Element[];
+  reading(part: PartInput, answers: Answers): Reading;
+  warnings?(part: PartInput, answers: Answers, reading: Reading): ModelWarning[];
   /** Where current runs through the part, for the moving dots: from one leg to another, and which element carries it. */
   flows?: [from: string, to: string, element: string][];
+  /** True for things that only pass current on, like wires. They get the blame in a short circuit. */
+  conductor?: boolean;
 }
 
 /** The resistance of a jumper wire or a closed switch. Small, but not zero. */
 export const WIRE_OHMS = 0.02;
-export const amount = (x: number, unit: string): string => {
-  const a = Math.abs(x);
-  if (unit === 'A' && a < 1) {
-    const m = x * 1000;
-    return Math.abs(m) < 0.001
-      ? '0 mA'
-      : `${Math.abs(m) < 0.1 ? m.toFixed(3) : Math.abs(m) < 1 ? m.toFixed(2) : m.toFixed(1)} mA`;
-  }
-  return `${(a < 0.005 ? 0 : x).toFixed(2)}${unit === 'V' ? 'V' : ` ${unit}`}`;
-};
+/** A typical LED current. Brightness and dot speed are measured against it. */
+export const TYPICAL_LED_AMPS = 0.0136;
+
+/** Voltage from one leg to another, or null when either isn't connected to power. */
+export function voltsAcross(part: PartInput, answers: Answers, from: string, to: string) {
+  const fromVolts = answers.volts(part.leg(from));
+  const toVolts = answers.volts(part.leg(to));
+  return fromVolts === null || toVolts === null ? null : fromVolts - toVolts;
+}
+
+export function voltsText(volts: number): string {
+  return `${(Math.abs(volts) < 0.005 ? 0 : volts).toFixed(2)}V`;
+}
+export function ampsText(amps: number): string {
+  if (Math.abs(amps) >= 1) return `${amps.toFixed(2)} A`;
+  const milliamps = amps * 1000;
+  const size = Math.abs(milliamps);
+  if (size < 0.001) return '0 mA';
+  if (size < 0.1) return `${milliamps.toFixed(3)} mA`;
+  return `${milliamps.toFixed(size < 1 ? 2 : 1)} mA`;
+}

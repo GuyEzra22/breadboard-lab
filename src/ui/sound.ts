@@ -14,35 +14,35 @@ export class Sound {
     volume: number,
     type: OscillatorType = 'sine',
   ) {
-    const c = this.ctx!;
-    const o = c.createOscillator();
-    const g = c.createGain();
-    const t = c.currentTime + at;
+    const audio = this.ctx!;
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    const t = audio.currentTime + at;
     o.type = type;
     o.frequency.setValueAtTime(freq, t);
     o.frequency.exponentialRampToValueAtTime(to, t + length);
     g.gain.setValueAtTime(volume, t);
     g.gain.exponentialRampToValueAtTime(0.0001, t + length);
-    o.connect(g).connect(c.destination);
+    o.connect(g).connect(audio.destination);
     o.start(t);
     o.stop(t + length);
   }
   private click(at: number, volume: number, pitch: number) {
-    const c = this.ctx!;
-    const n = Math.floor(c.sampleRate * 0.03);
-    const b = c.createBuffer(1, n, c.sampleRate);
+    const audio = this.ctx!;
+    const n = Math.floor(audio.sampleRate * 0.03);
+    const b = audio.createBuffer(1, n, audio.sampleRate);
     const d = b.getChannelData(0);
     for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 6;
-    const s = c.createBufferSource();
-    const f = c.createBiquadFilter();
-    const g = c.createGain();
+    const s = audio.createBufferSource();
+    const f = audio.createBiquadFilter();
+    const g = audio.createGain();
     s.buffer = b;
     f.type = 'bandpass';
     f.frequency.value = pitch;
     f.Q.value = 1.2;
     g.gain.value = volume;
-    s.connect(f).connect(g).connect(c.destination);
-    s.start(c.currentTime + at);
+    s.connect(f).connect(g).connect(audio.destination);
+    s.start(audio.currentTime + at);
   }
 
   play(name: SoundName) {

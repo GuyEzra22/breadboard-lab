@@ -22,7 +22,6 @@ const RED = { color: '#d92b2b' };
 const BLACK = { color: '#17191b' };
 
 export const EXAMPLES: Example[] = [
-  // The circuit from breadboard-reference.html.
   {
     name: 'LED with a button',
     about: 'Hold the button and the red LED lights up. About 13.6 mA flows.',

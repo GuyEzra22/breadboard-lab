@@ -12,18 +12,18 @@ export function tray(app: App, act: Interaction) {
   const list = $('list');
   const search = $<HTMLInputElement>('search');
   const jump = $('jump');
-  const categories = [...new Set(PARTS.map(p => p.category))];
+  const categories = [...new Set(PARTS.map(def => def.category))];
   const waiting = new Map<string, () => void>();
   const bins = PARTS.map(def => {
     const count = el('span', { className: 'left' });
     const canvas = el('canvas', { width: W, height: H });
-    const b = el('button', { className: def.comingIn ? 'bin soon' : 'bin', title: def.name });
-    b.dataset.part = def.id;
+    const button = el('button', { className: def.comingIn ? 'bin soon' : 'bin', title: def.name });
+    button.dataset.part = def.id;
     if (def.comingIn) {
       count.textContent = `Coming in phase ${def.comingIn}`;
-      b.append(def.name, count);
+      button.append(def.name, count);
     } else
-      b.append(
+      button.append(
         canvas,
         el(
           'span',
@@ -32,7 +32,7 @@ export function tray(app: App, act: Interaction) {
           count,
         ),
       );
-    return { def, b, count, canvas, drawnFor: -1 };
+    return { def, b: button, count, canvas, drawnFor: -1 };
   });
   const empty = el('p', {
     className: 'empty',
@@ -66,7 +66,9 @@ export function tray(app: App, act: Interaction) {
         ? shown.at(-1)
         : (shown.filter(x => x.b.offsetLeft <= edge).at(-1) ?? shown[0])
     )?.def.category;
-    jumps.forEach((j, i) => j.setAttribute('aria-current', String(categories[i] === now)));
+    jumps.forEach((button, i) =>
+      button.setAttribute('aria-current', String(categories[i] === now)),
+    );
   }
   function filter() {
     const words = search.value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -121,13 +123,14 @@ export function tray(app: App, act: Interaction) {
   let dragged = false;
   const at = (t: EventTarget | null) =>
     bins.find(x => x.b === (t as HTMLElement).closest?.('.bin'));
-  list.addEventListener('pointerdown', e => {
-    const x = at(e.target);
+  list.addEventListener('pointerdown', event => {
+    const x = at(event.target);
     dragged = false;
-    if (x && e.button === 0 && !x.def.comingIn) press = { def: x.def, x: e.clientX, y: e.clientY };
+    if (x && event.button === 0 && !x.def.comingIn)
+      press = { def: x.def, x: event.clientX, y: event.clientY };
   });
-  addEventListener('pointermove', e => {
-    if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) < 6) return;
+  addEventListener('pointermove', event => {
+    if (!press || Math.hypot(event.clientX - press.x, event.clientY - press.y) < 6) return;
     const { def } = press;
     press = null;
     dragged = true;
@@ -136,23 +139,23 @@ export function tray(app: App, act: Interaction) {
   addEventListener('pointerup', () => {
     press = null;
   });
-  list.addEventListener('click', e => {
-    const x = at(e.target);
+  list.addEventListener('click', event => {
+    const x = at(event.target);
     if (!x || dragged) return;
     app.sound.play('tap');
     act.cancel();
     app.select({ type: 'part', id: x.def.id });
   });
-  list.addEventListener('dblclick', e => {
-    const x = at(e.target);
+  list.addEventListener('dblclick', event => {
+    const x = at(event.target);
     if (x) act.carry(x.def, false);
   });
   list.addEventListener(
     'wheel',
-    e => {
-      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
-        list.scrollLeft += e.deltaY;
-        e.preventDefault();
+    event => {
+      if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        list.scrollLeft += event.deltaY;
+        event.preventDefault();
       }
     },
     { passive: false },

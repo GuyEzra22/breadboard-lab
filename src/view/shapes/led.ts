@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { add, box, metal, tube, V } from '../build';
 import type { LiveState, Shape, ShapeInput } from '../shape';
 
-const shape: Shape = (g, { length, options }) => {
+const shape: Shape = (group, { length, options }) => {
   const m = length / 2;
   const Y = 1.9;
   const wire = metal();
@@ -19,8 +19,8 @@ const shape: Shape = (g, { length, options }) => {
   const rim = new THREE.Shape();
   rim.absarc(0, 0, 1.13, 0.45, Math.PI * 2 - 0.45, false);
   rim.closePath();
-  const r = add(
-    g,
+  const mesh = add(
+    group,
     new THREE.ExtrudeGeometry(rim, {
       depth: 0.35,
       bevelEnabled: true,
@@ -33,29 +33,29 @@ const shape: Shape = (g, { length, options }) => {
     Y,
     0,
   );
-  r.rotation.x = -Math.PI / 2;
+  mesh.rotation.x = -Math.PI / 2;
   // Body and dome in one smooth piece.
   const pts = [new THREE.Vector2(0.98, 0.35), new THREE.Vector2(0.97, 2.2)];
   for (let i = 1; i <= 16; i++) {
     const a = ((i / 16) * Math.PI) / 2;
     pts.push(new THREE.Vector2(Math.max(0.001, 0.97 * Math.cos(a)), 2.2 + 0.97 * Math.sin(a)));
   }
-  add(g, new THREE.LatheGeometry(pts, 48), lens, m, Y, 0).name = 'lens';
+  add(group, new THREE.LatheGeometry(pts, 48), lens, m, Y, 0).name = 'lens';
   tube(
-    g,
+    group,
     [V(0, -1.2, 0), V(0, 0.2, 0), V(m - 0.5, Y - 0.5, 0), V(m - 0.5, Y + 0.6, 0)],
     0.11,
     wire,
   );
   tube(
-    g,
+    group,
     [V(length, -1.2, 0), V(length, 0.2, 0), V(m + 0.5, Y - 0.5, 0), V(m + 0.5, Y + 0.6, 0)],
     0.11,
     wire,
   );
-  box(g, 0.7, 0.7, 0.3, wire, m + 0.35, Y + 1.1, 0);
+  box(group, 0.7, 0.7, 0.3, wire, m + 0.35, Y + 1.1, 0);
   const cup = add(
-    g,
+    group,
     new THREE.CylinderGeometry(0.34, 0.2, 0.3, 24, 1, true),
     wire,
     m + 0.12,
@@ -63,17 +63,17 @@ const shape: Shape = (g, { length, options }) => {
     0,
   );
   cup.castShadow = false;
-  box(g, 0.25, 0.9, 0.25, wire, m - 0.5, Y + 0.9, 0);
+  box(group, 0.25, 0.9, 0.25, wire, m - 0.5, Y + 0.9, 0);
 };
 export default shape;
 
-export function live(g: THREE.Group, { reading }: LiveState) {
-  const lens = g.getObjectByName('lens') as THREE.Mesh;
-  const m = lens.material as THREE.MeshPhysicalMaterial;
+export function live(group: THREE.Group, { reading }: LiveState) {
+  const lens = group.getObjectByName('lens') as THREE.Mesh;
+  const material = lens.material as THREE.MeshPhysicalMaterial;
   const light = reading?.light ?? 0;
-  m.emissive.copy(m.color);
-  m.emissiveIntensity = light * 2.6;
-  m.opacity = 0.74 + 0.2 * Math.min(1, light);
+  material.emissive.copy(material.color);
+  material.emissiveIntensity = light * 2.6;
+  material.opacity = 0.74 + 0.2 * Math.min(1, light);
 }
 export function route({ length }: ShapeInput, from: string): THREE.Vector3[] {
   const m = length / 2;

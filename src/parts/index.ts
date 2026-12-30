@@ -19,12 +19,12 @@ const ORDER = [
 export const PARTS: PartDef[] = Object.values(files)
   .flatMap(f => f.default)
   .sort(
-    (a, b) =>
-      ORDER.indexOf(a.category) - ORDER.indexOf(b.category) ||
-      Number(!!a.comingIn) - Number(!!b.comingIn) ||
-      (a.order ?? 0) - (b.order ?? 0),
+    (def, part) =>
+      ORDER.indexOf(def.category) - ORDER.indexOf(part.category) ||
+      Number(!!def.comingIn) - Number(!!part.comingIn) ||
+      (def.order ?? 0) - (part.order ?? 0),
   );
 
-const byId = new Map(PARTS.map(p => [p.id, p]));
+const byId = new Map(PARTS.map(def => [def.id, def]));
 if (byId.size !== PARTS.length) throw new Error('Two part files use the same id');
 export const partDef = (id: string) => byId.get(id);

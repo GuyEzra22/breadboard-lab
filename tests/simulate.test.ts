@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import {
-  countLeft,
-  findPlacement,
-  defaultOffsets,
-  findSocket,
-  placementProblem,
-  without,
-  type Item,
-} from '../src/board/circuit';
+import { countLeft, without, type Item } from '../src/board/circuit';
 import { trace } from '../src/board/connect';
 import { EXAMPLES, MODULE_HOLES } from '../src/board/examples';
 import { fromJson, toJson } from '../src/board/file';
+import { turned } from '../src/board/geometry';
+import {
+  defaultOffsets,
+  findPlacement,
+  findSocket,
+  placementProblem,
+} from '../src/board/placement';
 import { partDef } from '../src/parts';
-import { simulate, whyDark } from '../src/sim/simulate';
+import { simulate } from '../src/sim/simulate';
+import { whyDark } from '../src/sim/why-dark';
 
 const example = EXAMPLES[0]!.items;
 const held = { pressed: new Set(['button']) };
@@ -27,7 +27,7 @@ const module = (props = {}) => I('module', 'power-module', MODULE_HOLES, { on: t
 const battery = I('battery', 'battery-9v', ['@module.in+', '@module.in-']);
 const run = (items: Item[], c = {}) => simulate(items, partDef, c);
 const mA = (items: Item[], id: string, c = {}) => run(items, c).readings.get(id)!.amps * 1000;
-const titles = (items: Item[], c = {}) => run(items, c).warnings.map(w => w.title);
+const titles = (items: Item[], c = {}) => run(items, c).warnings.map(warning => warning.title);
 const change = (id: string, props: Item['props']) =>
   example.map(i => (i.id === id ? { ...i, props: { ...i.props, ...props } } : i));
 
@@ -127,9 +127,13 @@ describe('warnings', () => {
       titles([module({ back: '3.3' }), battery, I('w', 'jumper-wires', ['F+20', 'B+20'])]),
     ).toContain('Two different voltages are joined');
     const def = partDef('power-module')!;
-    const p = findPlacement([], partDef, def, defaultOffsets(def, 2), 2, { x: 29, z: -8.5 });
-    expect(p.holes![0]).toMatch(/^B-/);
-    expect(titles([{ ...module(), holes: p.holes!, rot: 2 }, battery])).toContain(
+    const offsets = defaultOffsets(def).map(offset => turned(offset, 2));
+    const placement = findPlacement([], partDef, def, offsets, 2, {
+      x: 29,
+      z: -8.5,
+    });
+    expect(placement.holes![0]).toMatch(/^B-/);
+    expect(titles([{ ...module(), holes: placement.holes!, rot: 2 }, battery])).toContain(
       'The power module is the wrong way round',
     );
   });
@@ -185,9 +189,9 @@ describe('plugs, pins and headers', () => {
     ]);
   });
   it('header pieces share two strips of 40 pins', () => {
-    const c = { id: '', name: '', items: [I('h', 'pin-header-8', []), I('k', 'pin-header', [])] };
-    expect(countLeft(c, partDef, partDef('pin-header-8')!, 2)).toBe(4);
-    expect(countLeft(c, partDef, partDef('pin-header')!, 2)).toBe(0);
+    const items = [I('h', 'pin-header-8', []), I('k', 'pin-header', [])];
+    expect(countLeft(items, partDef, partDef('pin-header-8')!, 2)).toBe(4);
+    expect(countLeft(items, partDef, partDef('pin-header')!, 2)).toBe(0);
   });
 });
 

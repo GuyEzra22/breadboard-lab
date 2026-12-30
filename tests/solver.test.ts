@@ -72,14 +72,20 @@ describe('the solver, against answers worked out by hand', () => {
     expect(s.volts.get('r')).toBeCloseTo((0.05 * a + 0.1 * m) / det, 3);
   });
   it('the diode passes through its rated point and blocks backwards', () => {
-    expect(diodeCurrent(2, 2, 0.0136, 6).i).toBeCloseTo(0.0136, 6);
-    expect(Math.abs(diodeCurrent(-5, 2, 0.0136, 6).i)).toBeLessThan(1e-7);
+    expect(diodeCurrent(2, { volts: 2, amps: 0.0136, series: 6 }).amps).toBeCloseTo(0.0136, 6);
+    expect(Math.abs(diodeCurrent(-5, { volts: 2, amps: 0.0136, series: 6 }).amps)).toBeLessThan(
+      1e-7,
+    );
     for (const v of [0.5, 1.5, 1.9, 2.5, 5]) {
       // the slope matches the curve
       const h = 1e-5;
       const slope =
-        (diodeCurrent(v + h, 2, 0.0136, 6).i - diodeCurrent(v - h, 2, 0.0136, 6).i) / (2 * h);
-      expect(diodeCurrent(v, 2, 0.0136, 6).g / slope).toBeCloseTo(1, 3);
+        (diodeCurrent(v + h, { volts: 2, amps: 0.0136, series: 6 }).amps -
+          diodeCurrent(v - h, { volts: 2, amps: 0.0136, series: 6 }).amps) /
+        (2 * h);
+      expect(
+        diodeCurrent(v, { volts: 2, amps: 0.0136, series: 6 }).conductance / slope,
+      ).toBeCloseTo(1, 3);
     }
   });
   it('points with no source have no voltage', () => {
@@ -139,9 +145,11 @@ it('current in equals current out at every point, in 2000 random circuits', () =
     for (const n of s.volts.keys()) {
       if (n === '0' || n === '+' || n === 'out') continue;
       const sum = els.reduce(
-        (t, e) =>
-          e.kind === 'resistor' || e.kind === 'diode'
-            ? t + (e.a === n ? s.amps.get(e.id)! : 0) - (e.b === n ? s.amps.get(e.id)! : 0)
+        (t, element) =>
+          element.kind === 'resistor' || element.kind === 'diode'
+            ? t +
+              (element.a === n ? s.amps.get(element.id)! : 0) -
+              (element.b === n ? s.amps.get(element.id)! : 0)
             : t,
         0,
       );

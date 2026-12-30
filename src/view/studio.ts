@@ -1,7 +1,7 @@
 // A second, small camera. It takes the pictures of the parts bins and shows one part up close.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { defaultOffsets } from '../board/circuit';
+import { defaultOffsets } from '../board/placement';
 import type { PartDef, Props } from '../parts/types';
 import { dispose, V } from './build';
 import { buildPart } from './shape';
@@ -10,7 +10,7 @@ const random = (seed: number) => () => {
   seed = (seed * 1664525 + 1013904223) >>> 0;
   return seed / 2 ** 32;
 };
-const bounds = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o);
+const bounds = (object: THREE.Object3D) => new THREE.Box3().setFromObject(object);
 
 export class Studio {
   private R = new THREE.WebGLRenderer({
@@ -47,9 +47,9 @@ export class Studio {
       canvas.width = w;
       canvas.height = h;
     }
-    const q = canvas.getContext('2d')!;
-    q.clearRect(0, 0, w, h);
-    q.drawImage(this.R.domElement, 0, 0);
+    const ctx = canvas.getContext('2d')!;
+    ctx.clearRect(0, 0, w, h);
+    ctx.drawImage(this.R.domElement, 0, 0);
   }
 
   /** A pile of `count` parts, the way they would lie in a bin. */
@@ -60,9 +60,9 @@ export class Studio {
     const rnd = random(def.id.length * 977 + 13);
     const inner = new THREE.Group();
     inner.add(one);
-    const b0 = bounds(one);
-    const s0 = b0.getSize(V(0, 0, 0));
-    if (def.legs === 'wire' || s0.y > s0.x) inner.rotation.x = Math.PI / 2; // lay tall things on their side
+    const box = bounds(one);
+    const point = box.getSize(V(0, 0, 0));
+    if (def.legs === 'wire' || point.y > point.x) inner.rotation.x = Math.PI / 2; // lay tall things on their side
     const b = bounds(inner);
     const mid = b.getCenter(V(0, 0, 0));
     const size = b.getSize(V(0, 0, 0));
@@ -70,18 +70,18 @@ export class Studio {
     const reach = Math.max(size.x, size.z);
     const shown = Math.min(count, 16);
     for (let i = 0; i < shown; i++) {
-      const c = new THREE.Group();
-      c.add(inner.clone());
+      const group = new THREE.Group();
+      group.add(inner.clone());
       const ring = shown === 1 ? 0 : Math.sqrt((i + 0.4) / shown);
       const a = i * 2.4 + rnd();
-      c.position.set(
+      group.position.set(
         Math.cos(a) * ring * reach * 0.62,
         (1 - ring) * size.y * Math.min(1.8, shown / 7),
         Math.sin(a) * ring * reach * 0.36,
       );
-      c.rotation.set((rnd() - 0.5) * 0.3, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.3);
-      if (shown === 1) c.rotation.set(0, 0.5, 0);
-      pile.add(c);
+      group.rotation.set((rnd() - 0.5) * 0.3, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.3);
+      if (shown === 1) group.rotation.set(0, 0.5, 0);
+      pile.add(group);
     }
     this.scene.add(pile);
     const d =
@@ -107,15 +107,15 @@ export class Studio {
       if (this.model) dispose(this.model.group);
       const group = new THREE.Group();
       group.add(buildPart(def, defaultOffsets(def), 0, props));
-      const b = bounds(group);
-      const size = b.getSize(V(0, 0, 0));
+      const box = bounds(group);
+      const size = box.getSize(V(0, 0, 0));
       this.scene.add(group);
       this.model = {
         def,
         props,
         group,
         size: Math.max(size.x * 1.05, size.y * 1.45, size.z * 1.05),
-        middle: b.getCenter(V(0, 0, 0)),
+        middle: box.getCenter(V(0, 0, 0)),
       };
     }
     const m = this.model;
@@ -131,9 +131,9 @@ export class Studio {
     this.cam.lookAt(m.middle);
     this.shoot(w, h, canvas);
     const base = bounds(m.group).min.y;
-    return def.pins.map(p => {
-      const v = V(p.at[0], base, p.at[1]).project(this.cam);
-      return { x: (v.x + 1) / 2, y: (1 - v.y) / 2 };
+    return def.pins.map(pin => {
+      const point = V(pin.at[0], base, pin.at[1]).project(this.cam);
+      return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
     });
   }
 }

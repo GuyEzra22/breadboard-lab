@@ -1,7 +1,8 @@
 // Turning a circuit into JSON and back. Files from outside are checked piece by piece.
 import type { PartDef, Props } from '../parts/types';
-import { newId, placementProblem, type Circuit, type FindPart, type Item } from './circuit';
+import { newId, type Circuit, type FindPart, type Item } from './circuit';
 import { parsePost } from './locate';
+import { placementProblem } from './placement';
 
 const FORMAT = 'breadboard-lab';
 const VERSION = 1;

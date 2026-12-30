@@ -1,4 +1,4 @@
-// What a part definition file contains. Nothing here knows about 3D or maths:
+// What a part definition file contains. Nothing here knows about 3D or math:
 // `shape.kind` names a file in src/view/shapes, `sim.model` names one in src/sim/models.
 
 export type Props = Record<string, string | number | boolean>;

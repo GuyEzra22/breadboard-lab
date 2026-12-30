@@ -3,8 +3,8 @@ import type { Item } from '../board/circuit';
 import { stripName } from '../board/connect';
 import { holeName, stripOf } from '../board/holes';
 import { locName } from '../board/locate';
-import { amount } from '../sim/model';
-import { whyDark } from '../sim/simulate';
+import { ampsText, voltsText } from '../sim/model';
+import { whyDark } from '../sim/why-dark';
 import { partDef } from '../parts';
 import type { PartDef } from '../parts/types';
 import type { App } from './app';
@@ -29,9 +29,9 @@ export function details(app: App, act: Interaction) {
     const tags =
       def.pins.length > 8 || def.legs === 'plug'
         ? []
-        : def.pins.map(p =>
+        : def.pins.map(pin =>
             el('span', {
-              textContent: p.name.replace(/^Leg /, '').replace(/^(Front|Back) (.) leg/, '$2'),
+              textContent: pin.name.replace(/^Leg /, '').replace(/^(Front|Back) (.) leg/, '$2'),
             }),
           );
     box.append(canvas, ...tags);
@@ -51,15 +51,15 @@ export function details(app: App, act: Interaction) {
       });
     };
     let last: PointerEvent | null = null;
-    box.onpointerdown = e => {
-      last = e;
-      box.setPointerCapture(e.pointerId);
+    box.onpointerdown = event => {
+      last = event;
+      box.setPointerCapture(event.pointerId);
     };
-    box.onpointermove = e => {
+    box.onpointermove = event => {
       if (!last) return;
-      yaw -= (e.clientX - last.clientX) * 0.012;
-      tilt = Math.min(1.45, Math.max(-0.1, tilt + (e.clientY - last.clientY) * 0.01));
-      last = e;
+      yaw -= (event.clientX - last.clientX) * 0.012;
+      tilt = Math.min(1.45, Math.max(-0.1, tilt + (event.clientY - last.clientY) * 0.01));
+      last = event;
       draw();
     };
     box.onpointerup = box.onpointercancel = () => {
@@ -90,22 +90,22 @@ export function details(app: App, act: Interaction) {
       text,
     );
     live = () => {
-      const r = app.sim.readings.get(item.id);
+      const reading = app.sim.readings.get(item.id);
       const now = app.editor.circuit.items;
-      amps.textContent = r ? amount(Math.abs(r.amps), 'A') : '?';
-      volts.textContent = !r
+      amps.textContent = reading ? ampsText(Math.abs(reading.amps)) : '?';
+      volts.textContent = !reading
         ? '?'
-        : r.volts === null
+        : reading.volts === null
           ? 'None'
-          : amount(def.legs === 'wire' ? r.volts : Math.abs(r.volts), 'V');
+          : voltsText(def.legs === 'wire' ? reading.volts : Math.abs(reading.volts));
       const why =
-        r && def.sim!.model === 'led' && !r.light
+        reading && def.sim!.model === 'led' && !reading.light
           ? whyDark(now, partDef, item.id, app.sim, app.conditions)
           : '';
       text.textContent = [
-        !app.sim.ok ? 'The simulation didn’t find an answer.' : r?.text,
+        !app.sim.ok ? 'The simulation didn’t find an answer.' : reading?.text,
         why,
-        r?.volts === null && def.sim!.model !== 'power-module' && !why
+        reading?.volts === null && def.sim!.model !== 'power-module' && !why
           ? 'Not connected to power.'
           : '',
       ]
@@ -117,24 +117,24 @@ export function details(app: App, act: Interaction) {
     return box;
   }
   function options(def: PartDef, item: Item) {
-    return (def.options ?? []).map(o =>
+    return (def.options ?? []).map(option =>
       el(
         'div',
         { className: 'choice' },
-        el('h3', { textContent: o.label }),
+        el('h3', { textContent: option.label }),
         el(
           'div',
           { className: 'row' },
-          ...o.choices.map(c => {
-            const b = el('button', {
+          ...option.choices.map(c => {
+            const button = el('button', {
               textContent: c.label,
-              onclick: () => app.setProp(item.id, o.prop, c.value),
+              onclick: () => app.setProp(item.id, option.prop, c.value),
             });
-            b.setAttribute(
+            button.setAttribute(
               'aria-pressed',
-              String((item.props[o.prop] ?? def.props?.[o.prop]) === c.value),
+              String((item.props[option.prop] ?? def.props?.[option.prop]) === c.value),
             );
-            return b;
+            return button;
           }),
         ),
       ),
@@ -186,16 +186,16 @@ export function details(app: App, act: Interaction) {
         ),
       );
     else
-      def.pins.forEach((p, i) => {
+      def.pins.forEach((pin, i) => {
         const row = el(
           'div',
           {},
           el('dt', {
             textContent: item
-              ? `${p.name} is in ${locName(item.holes[i]!, app.editor.circuit.items, partDef)}`
-              : p.name,
+              ? `${pin.name} is in ${locName(item.holes[i]!, app.editor.circuit.items, partDef)}`
+              : pin.name,
           }),
-          el('dd', { textContent: p.info }),
+          el('dd', { textContent: pin.info }),
         );
         row.onpointerenter = () => {
           model.tags[i]?.classList.add('on');
@@ -218,18 +218,18 @@ export function details(app: App, act: Interaction) {
         }),
       );
     if (!item) {
-      const n = el('input', {
+      const element = el('input', {
         type: 'number',
         min: '0',
         max: '999',
         value: String(app.quantity(def)),
       });
-      n.setAttribute('aria-label', 'How many you own');
-      n.onchange = () => {
-        const v = Math.round(Number(n.value));
-        if (n.value.trim() === '' || !(v >= 0 && v <= 999)) {
+      element.setAttribute('aria-label', 'How many you own');
+      element.onchange = () => {
+        const v = Math.round(Number(element.value));
+        if (element.value.trim() === '' || !(v >= 0 && v <= 999)) {
           toast('Type a number from 0 to 999.');
-          n.value = String(app.quantity(def));
+          element.value = String(app.quantity(def));
           return;
         }
         app.setQuantity(def, v);
@@ -243,7 +243,7 @@ export function details(app: App, act: Interaction) {
               ? `How many ${def.cutFrom.perWhole}-pin strips you own`
               : 'How many you own',
           }),
-          n,
+          element,
         ),
       );
     }
@@ -252,17 +252,17 @@ export function details(app: App, act: Interaction) {
 
   function aboutHole(id: string): HTMLElement[] {
     const split = app.settings.splitRails;
-    const t = app.trace(id);
+    const trace = app.trace(id);
     const own = stripOf(id, split);
-    const others = t.strips.filter(s => s !== own);
-    const inHoles = app.editor.circuit.items.filter(i => i.holes.some(h => t.holes.has(h)));
+    const others = trace.strips.filter(s => s !== own);
+    const inHoles = app.editor.circuit.items.filter(i => i.holes.some(h => trace.holes.has(h)));
     const isRail = /^[FB]/.test(id);
     const items = app.editor.circuit.items;
     const number = el('b');
     const text = el('span');
     live = () => {
       const v = app.sim.volts(id);
-      number.textContent = !app.sim.ok ? '?' : v === null ? 'None' : amount(v, 'V');
+      number.textContent = !app.sim.ok ? '?' : v === null ? 'None' : voltsText(v);
       text.textContent = !app.sim.ok
         ? 'The simulation didn’t find an answer.'
         : v === null

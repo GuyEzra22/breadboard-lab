@@ -18,16 +18,16 @@ function curve({ length: L, rise, options }: ShapeInput) {
     V(L, b, 0),
   ];
 }
-const shape: Shape = (g, input) => {
+const shape: Shape = (group, input) => {
   const { length: L, rise, props, options } = input;
   const black = mat('#1b1f23', { roughness: 0.6 });
-  tube(g, curve(input), 0.27, mat(props.color as string, { roughness: 0.38 }));
-  cyl(g, 0.11, 2.2, metal(), 0, -0.3, 0);
-  cyl(g, 0.36, 1.05, black, 0, 0.62, 0);
-  if (options.socket) box(g, 0.86, 2.6, 0.86, black, L, rise + 1.3, 0);
+  tube(group, curve(input), 0.27, mat(props.color as string, { roughness: 0.38 }));
+  cyl(group, 0.11, 2.2, metal(), 0, -0.3, 0);
+  cyl(group, 0.36, 1.05, black, 0, 0.62, 0);
+  if (options.socket) box(group, 0.86, 2.6, 0.86, black, L, rise + 1.3, 0);
   else {
-    cyl(g, 0.11, 2.2, metal(), L, rise - 0.3, 0);
-    cyl(g, 0.36, 1.05, black, L, rise + 0.62, 0);
+    cyl(group, 0.11, 2.2, metal(), L, rise - 0.3, 0);
+    cyl(group, 0.36, 1.05, black, L, rise + 0.62, 0);
   }
 };
 export default shape;

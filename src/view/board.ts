@@ -58,15 +58,15 @@ export class BoardView {
 
   constructor(split: boolean) {
     this.group.add(this.top);
-    const t = this.top;
+    const group = this.top;
     this.shellBits = [
-      add(t, new RoundedBoxGeometry(65, H, 10.15, 4, 0.32), this.shell, 0, H / 2, -5.675),
-      add(t, new RoundedBoxGeometry(65, H, 10.15, 4, 0.32), this.shell, 0, H / 2, 5.675),
-      add(t, new THREE.BoxGeometry(64.4, 1.7, 1.6), this.shell, 0, 0.85, 0),
+      add(group, new RoundedBoxGeometry(65, H, 10.15, 4, 0.32), this.shell, 0, H / 2, -5.675),
+      add(group, new RoundedBoxGeometry(65, H, 10.15, 4, 0.32), this.shell, 0, H / 2, 5.675),
+      add(group, new THREE.BoxGeometry(64.4, 1.7, 1.6), this.shell, 0, 0.85, 0),
     ];
     // Draw see-through plastic first, or it would paint over the printing.
-    this.shellBits.forEach(o => {
-      o.renderOrder = -2;
+    this.shellBits.forEach(mesh => {
+      mesh.renderOrder = -2;
     });
 
     this.holeMat = new THREE.MeshStandardMaterial({
@@ -76,12 +76,14 @@ export class BoardView {
       depthWrite: false,
     });
     const flat = new THREE.PlaneGeometry(0.66, 0.66).rotateX(-Math.PI / 2);
-    const M = new THREE.Matrix4();
+    const matrix = new THREE.Matrix4();
     const holes = new THREE.InstancedMesh(flat, this.holeMat, HOLES.length);
-    HOLES.forEach((h, i) => holes.setMatrixAt(i, M.makeTranslation(h.x, H + 0.012, h.z)));
+    HOLES.forEach((found, i) =>
+      holes.setMatrixAt(i, matrix.makeTranslation(found.x, H + 0.012, found.z)),
+    );
     holes.renderOrder = -1;
     holes.receiveShadow = true;
-    t.add(holes);
+    group.add(holes);
 
     this.glow = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -97,7 +99,7 @@ export class BoardView {
 
   setSplit(split: boolean) {
     if (this.print) dispose(this.print);
-    this.print = decal(this.top, 65, 21.5, 0, H + 0.024, 0, 62, q => {
+    this.print = decal(this.top, 65, 21.5, 0, H + 0.024, 0, 62, ctx => {
       const font = '"Barlow Semi Condensed", sans-serif';
       for (const [z, c] of [
         [-10.25, '#d8322d'],
@@ -105,28 +107,28 @@ export class BoardView {
         [7.8, '#d8322d'],
         [10.25, '#2a5fd0'],
       ] as const) {
-        q.fillStyle = c;
+        ctx.fillStyle = c;
         for (const [a, w] of split
           ? [
               [-30, 29.2],
               [0.8, 29.2],
             ]
           : [[-30, 60]])
-          q.fillRect(a!, z - 0.065, w!, 0.13);
+          ctx.fillRect(a!, z - 0.065, w!, 0.13);
       }
       for (const x of [-31, 31])
         for (const [rail, z] of Object.entries(RAIL_Z)) {
           const plus = rail[1] === '+';
-          q.fillStyle = plus ? '#d8322d' : '#2a5fd0';
-          q.fillRect(x - 0.3, z - 0.06, 0.6, 0.12);
-          if (plus) q.fillRect(x - 0.06, z - 0.3, 0.12, 0.6);
+          ctx.fillStyle = plus ? '#d8322d' : '#2a5fd0';
+          ctx.fillRect(x - 0.3, z - 0.06, 0.6, 0.12);
+          if (plus) ctx.fillRect(x - 0.06, z - 0.3, 0.12, 0.6);
         }
-      q.fillStyle = '#5b676d';
-      q.font = `500 .74px ${font}`;
+      ctx.fillStyle = '#5b676d';
+      ctx.font = `500 .74px ${font}`;
       for (const c of [1, ...Array.from({ length: 12 }, (_, i) => (i + 1) * 5)])
-        for (const z of [6.5, -6.5]) q.fillText(String(c), columnX(c), z);
+        for (const z of [6.5, -6.5]) ctx.fillText(String(c), columnX(c), z);
       for (const [row, z] of Object.entries(ROW_Z))
-        for (const x of [-31.9, 31.9]) q.fillText(row, x, z);
+        for (const x of [-31.9, 31.9]) ctx.fillText(row, x, z);
     });
 
     this.stripList = [];
@@ -173,9 +175,9 @@ export class BoardView {
   }
 
   private placeStrips() {
-    const M = new THREE.Matrix4();
+    const matrix = new THREE.Matrix4();
     const q = new THREE.Quaternion();
-    const p = new THREE.Vector3();
+    const point = new THREE.Vector3();
     const s = new THREE.Vector3();
     const side = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
     const straight = new THREE.Quaternion();
@@ -184,7 +186,7 @@ export class BoardView {
         (this.opening - Math.abs(st.x) * 0.014 - (Math.abs(st.z) > 7 ? 0.35 : 0)) / 0.55,
       );
       const long = st.w > st.d; // rails: the channel runs along the board
-      p.set(st.x, 1.75 + (1 - k) * 16, st.z);
+      point.set(st.x, 1.75 + (1 - k) * 16, st.z);
       if (long) {
         q.copy(side);
         s.set(st.d, 1, st.w);
@@ -193,7 +195,7 @@ export class BoardView {
         s.set(st.w, 1, st.d);
       }
       s.multiplyScalar(Math.max(0.001, Math.min(1, k * 1.6)));
-      this.strips!.setMatrixAt(i, M.compose(p, q, s));
+      this.strips!.setMatrixAt(i, matrix.compose(point, q, s));
     });
     this.strips!.instanceMatrix.needsUpdate = true;
   }
@@ -233,8 +235,8 @@ export class BoardView {
     const list = Array.isArray(holes) ? holes.map(h => [h, 0] as const) : [...holes];
     // Metal pins on parts can be joined too, but only holes are drawn here.
     this.glowing = list.flatMap(([id, far]) => {
-      const h = hole(id);
-      return h ? [{ ...h, far, big: id === main }] : [];
+      const found = hole(id);
+      return found ? [{ ...found, far, big: id === main }] : [];
     });
     (this.glow.material as THREE.MeshBasicMaterial).color.copy(GLOW[kind]);
     this.glowAge = 0;
@@ -268,14 +270,14 @@ export class BoardView {
       this.shell.needsUpdate = true;
     }
     this.shell.depthWrite = x < 0.5;
-    this.shellBits.forEach(o => {
-      o.castShadow = x < 0.5;
+    this.shellBits.forEach(mesh => {
+      mesh.castShadow = x < 0.5;
     });
     this.holeMat.opacity = 1 - 0.75 * x;
 
     if (this.glowing.length) {
       const before = this.glowAge;
-      const M = new THREE.Matrix4();
+      const matrix = new THREE.Matrix4();
       const end = Math.max(...this.glowing.map(g => g.far)) / RIPPLE_SPEED + 0.35;
       this.glowAge += dt;
       if (before <= end) {
@@ -284,7 +286,7 @@ export class BoardView {
           const t = instant ? 1 : (this.glowAge - g.far / RIPPLE_SPEED) / 0.3;
           const pop = t <= 0 ? 0 : t >= 1 ? 1 : 1 + Math.sin(t * Math.PI) * 0.75;
           const s = Math.max(0.0001, pop * (g.big ? 1.5 : 1.02));
-          this.glow.setMatrixAt(i, M.makeScale(s, 1, s).setPosition(g.x, H + 0.04, g.z));
+          this.glow.setMatrixAt(i, matrix.makeScale(s, 1, s).setPosition(g.x, H + 0.04, g.z));
         });
         this.glow.instanceMatrix.needsUpdate = true;
       }
@@ -293,44 +295,44 @@ export class BoardView {
   }
 }
 
-function canvasTexture(size: number, draw: (q: CanvasRenderingContext2D) => void) {
-  const c = document.createElement('canvas');
-  c.width = c.height = size;
-  draw(c.getContext('2d')!);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
-  return t;
+function canvasTexture(size: number, draw: (ctx: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d')!);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  return texture;
 }
 /** A square hole with a molded edge: dark inside, a light lip on the side facing the lamp. */
 const holeTexture = () =>
-  canvasTexture(96, q => {
+  canvasTexture(96, ctx => {
     const r = (a: number, rad: number, fill: string | CanvasGradient) => {
-      q.fillStyle = fill;
-      q.beginPath();
-      q.roundRect(a, a, 96 - 2 * a, 96 - 2 * a, rad);
-      q.fill();
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(a, a, 96 - 2 * a, 96 - 2 * a, rad);
+      ctx.fill();
     };
-    const lip = q.createLinearGradient(0, 0, 96, 96);
+    const lip = ctx.createLinearGradient(0, 0, 96, 96);
     lip.addColorStop(0, '#aab0ae');
     lip.addColorStop(0.5, '#cfd3cf');
     lip.addColorStop(1, '#ffffff');
     r(8, 14, lip);
-    const deep = q.createLinearGradient(20, 16, 70, 84);
+    const deep = ctx.createLinearGradient(20, 16, 70, 84);
     deep.addColorStop(0, '#06090b');
     deep.addColorStop(0.65, '#1b2226');
     deep.addColorStop(1, '#48535a');
     r(19, 7, deep);
   });
 const ringTexture = () =>
-  canvasTexture(64, q => {
-    q.fillStyle = '#ffffff77';
-    q.beginPath();
-    q.roundRect(6, 6, 52, 52, 12);
-    q.fill();
-    q.strokeStyle = '#fff';
-    q.lineWidth = 8;
-    q.beginPath();
-    q.roundRect(8, 8, 48, 48, 11);
-    q.stroke();
+  canvasTexture(64, ctx => {
+    ctx.fillStyle = '#ffffff77';
+    ctx.beginPath();
+    ctx.roundRect(6, 6, 52, 52, 12);
+    ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.roundRect(8, 8, 48, 48, 11);
+    ctx.stroke();
   });

@@ -38,17 +38,17 @@ export class Library {
   }
 
   list(): Entry[] {
-    return this.read<Entry[]>(INDEX, []).sort((a, b) => b.updated - a.updated);
+    return this.read<Entry[]>(INDEX, []).sort((entry, b) => b.updated - entry.updated);
   }
 
-  save(c: Circuit) {
-    this.store.setItem(key(c.id), toJson(c));
-    const rest = this.list().filter(e => e.id !== c.id);
+  save(circuit: Circuit) {
+    this.store.setItem(key(circuit.id), toJson(circuit));
+    const rest = this.list().filter(entry => entry.id !== circuit.id);
     this.store.setItem(
       INDEX,
-      JSON.stringify([{ id: c.id, name: c.name, updated: Date.now() }, ...rest]),
+      JSON.stringify([{ id: circuit.id, name: circuit.name, updated: Date.now() }, ...rest]),
     );
-    this.store.setItem(CURRENT, JSON.stringify(c.id));
+    this.store.setItem(CURRENT, JSON.stringify(circuit.id));
   }
 
   load(id: string): { circuit: Circuit; skipped: string[] } | null {
@@ -85,15 +85,15 @@ export class Library {
   remove(id: string) {
     this.store.removeItem(`bbl:picture:${id}`);
     this.store.removeItem(key(id));
-    this.store.setItem(INDEX, JSON.stringify(this.list().filter(e => e.id !== id)));
+    this.store.setItem(INDEX, JSON.stringify(this.list().filter(entry => entry.id !== id)));
   }
 
-  duplicate(c: Circuit): Circuit {
-    return { ...c, id: newId(), name: this.freeName(`${c.name} copy`) };
+  duplicate(circuit: Circuit): Circuit {
+    return { ...circuit, id: newId(), name: this.freeName(`${circuit.name} copy`) };
   }
 
   freeName(base: string) {
-    const names = new Set(this.list().map(e => e.name));
+    const names = new Set(this.list().map(entry => entry.name));
     if (!names.has(base)) return base;
     for (let n = 2; ; n++) if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
   }

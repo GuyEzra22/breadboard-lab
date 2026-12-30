@@ -39,20 +39,20 @@ export function circuitsUi(app: App, act: Interaction) {
     if (n) editor.rename(n);
     else showName();
   };
-  name.onkeydown = e => {
-    if (e.key === 'Enter') name.blur();
+  name.onkeydown = event => {
+    if (event.key === 'Enter') name.blur();
   };
 
   /** Keeps a small picture of the open circuit for the gallery. */
   function photograph() {
-    const c = editor.circuit;
-    if (c.items.length) library.setPicture(c.id, app.scene.picture(480, 270));
+    const circuit = editor.circuit;
+    if (circuit.items.length) library.setPicture(circuit.id, app.scene.picture(480, 270));
   }
-  function open(c: Circuit, skipped: string[] = []) {
+  function open(circuit: Circuit, skipped: string[] = []) {
     act.cancel();
     photograph();
     app.selection = null;
-    editor.open(c);
+    editor.open(circuit);
     dialog.close();
     if (skipped.length)
       toast(
@@ -68,14 +68,14 @@ export function circuitsUi(app: App, act: Interaction) {
       input.setAttribute('aria-label', `Name of ${entry.name}`);
       input.onchange = () => {
         const n = input.value.trim();
-        const c = current ? editor.circuit : library.load(entry.id)?.circuit;
-        if (!n || !c) {
+        const circuit = current ? editor.circuit : library.load(entry.id)?.circuit;
+        if (!n || !circuit) {
           draw();
           return;
         }
         if (current) editor.rename(n);
         else {
-          library.save({ ...c, name: n });
+          library.save({ ...circuit, name: n });
           save();
         }
         draw();
@@ -92,8 +92,8 @@ export function circuitsUi(app: App, act: Interaction) {
       const dup = el('button', {
         textContent: 'Duplicate',
         onclick: () => {
-          const c = current ? editor.circuit : library.load(entry.id)?.circuit;
-          if (c) open(library.duplicate(c));
+          const circuit = current ? editor.circuit : library.load(entry.id)?.circuit;
+          if (circuit) open(library.duplicate(circuit));
         },
       });
       const del = el('button', { textContent: 'Delete', className: 'danger' });
@@ -213,8 +213,8 @@ export function circuitsUi(app: App, act: Interaction) {
     dialog.showModal();
   };
   $('circuits').onclick = show;
-  dialog.onclick = e => {
-    if (e.target === dialog) dialog.close();
+  dialog.onclick = event => {
+    if (event.target === dialog) dialog.close();
   };
   $('saved').textContent = 'Saves by itself';
   return { open, openExample, show, startNew, exportNow, savePicture };

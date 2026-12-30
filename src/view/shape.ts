@@ -1,6 +1,6 @@
 // Finds every shape in ./shapes on its own. To add a shape, add a file there.
 import * as THREE from 'three';
-import type { Point } from '../board/holes';
+import type { Point } from '../board/geometry';
 import type { PartDef, Props } from '../parts/types';
 import type { Reading } from '../sim/model';
 import { H, V } from './build';
@@ -23,11 +23,11 @@ export interface LiveState {
 export type Place = (id: string) => THREE.Vector3;
 
 /** Builds the part around its first leg. y = 0 is where that leg meets the board. Bendy parts lie along +x. */
-export type Shape = (g: THREE.Group, input: ShapeInput) => void;
+export type Shape = (group: THREE.Group, input: ShapeInput) => void;
 interface ShapeFile {
   default: Shape;
   /** Shows what the simulation found: light, a pressed button, a switch. */
-  live?(g: THREE.Group, state: LiveState): void;
+  live?(group: THREE.Group, state: LiveState): void;
   /** The way current takes through the part, from one leg to another. */
   route?(input: ShapeInput, from: string, to: string, at: Place): THREE.Vector3[];
 }
@@ -55,36 +55,36 @@ export function buildPart(
   rot: number,
   props: Props,
 ): THREE.Group {
-  const g = new THREE.Group();
+  const group = new THREE.Group();
   const first = points[0]!;
   const last = points.at(-1)!;
-  shapes.get(def.shape!.kind)!.default(g, inputFor(def, points, props));
-  g.position.set(first.x, H + (first.y ?? 0), first.z);
-  g.rotation.y =
+  shapes.get(def.shape!.kind)!.default(group, inputFor(def, points, props));
+  group.position.set(first.x, H + (first.y ?? 0), first.z);
+  group.rotation.y =
     def.legs === 'rigid' || def.legs === 'plug'
       ? (rot * Math.PI) / 2
       : -Math.atan2(last.z - first.z, last.x - first.x);
-  return g;
+  return group;
 }
 
-export const setLive = (def: PartDef, g: THREE.Group, state: LiveState) =>
-  shapes.get(def.shape!.kind)!.live?.(g, state);
+export const setLive = (def: PartDef, group: THREE.Group, state: LiveState) =>
+  shapes.get(def.shape!.kind)!.live?.(group, state);
 
 /** The path current takes through a part, in world positions. */
 export function routeOf(
   def: PartDef,
-  g: THREE.Group,
+  group: THREE.Group,
   points: BuildPoint[],
   props: Props,
   from: string,
   to: string,
 ): THREE.Vector3[] {
-  g.updateMatrixWorld();
+  group.updateMatrixWorld();
   const at: Place = id => {
-    const leg = def.pins.findIndex(p => p.id === id);
+    const leg = def.pins.findIndex(pin => pin.id === id);
     if (leg >= 0) {
       const p = points[leg]!;
-      return g.worldToLocal(V(p.x, g.position.y + (p.y ?? 0) - (points[0]!.y ?? 0), p.z));
+      return group.worldToLocal(V(p.x, group.position.y + (p.y ?? 0) - (points[0]!.y ?? 0), p.z));
     }
     const post = def.posts!.find(p => p.id === id)!;
     return V(...post.at);
@@ -97,7 +97,7 @@ export function routeOf(
     at(to).setY(0.8),
     at(to),
   ];
-  const path = inside.map(p => g.localToWorld(p.clone()));
+  const path = inside.map(point => group.localToWorld(point.clone()));
   // Legs in holes reach down to the metal strip.
   const down = (id: string, end: THREE.Vector3) => {
     const p = points[def.pins.findIndex(x => x.id === id)];

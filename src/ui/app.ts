@@ -134,7 +134,7 @@ export class App {
     this.changed();
   }
   left(def: PartDef) {
-    return countLeft(this.editor.circuit, partDef, def, this.quantity(def));
+    return countLeft(this.editor.items, partDef, def, this.quantity(def));
   }
   /** Says why when there are none left. */
   hasLeft(def: PartDef): boolean {

@@ -98,14 +98,14 @@ export class SceneView {
     split: boolean,
     night: boolean,
   ) {
-    const R = this.renderer;
+    const renderer = this.renderer;
     const s = this.scene;
-    R.setPixelRatio(this.ratio);
-    R.shadowMap.enabled = true;
-    R.shadowMap.type = THREE.PCFShadowMap;
-    R.toneMapping = THREE.NeutralToneMapping;
-    stage.prepend(R.domElement);
-    const pm = new THREE.PMREMGenerator(R);
+    renderer.setPixelRatio(this.ratio);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.toneMapping = THREE.NeutralToneMapping;
+    stage.prepend(renderer.domElement);
+    const pm = new THREE.PMREMGenerator(renderer);
     s.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
     pm.dispose();
     this.bench.setNight(night, true);
@@ -114,7 +114,7 @@ export class SceneView {
 
     const size = new THREE.Vector2(stage.clientWidth, stage.clientHeight);
     this.composer = new EffectComposer(
-      R,
+      renderer,
       new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 }),
     );
     this.composer.setPixelRatio(this.ratio);
@@ -144,7 +144,7 @@ export class SceneView {
     ])
       this.composer.addPass(p);
 
-    this.orbit = new OrbitControls(this.cam, R.domElement);
+    this.orbit = new OrbitControls(this.cam, renderer.domElement);
     Object.assign(this.orbit, {
       enableDamping: true,
       dampingFactor: 0.09,
@@ -155,7 +155,7 @@ export class SceneView {
     });
     this.orbit.addEventListener('change', () => this.wake());
     for (const type of ['pointerdown', 'pointermove', 'wheel'] as const)
-      R.domElement.addEventListener(
+      renderer.domElement.addEventListener(
         type,
         () => {
           if (type !== 'pointermove') this.fly = null;
@@ -171,7 +171,7 @@ export class SceneView {
     this.orbit.target.copy(t);
     new ResizeObserver(() => this.resize()).observe(stage);
     let last = performance.now();
-    R.setAnimationLoop(now => {
+    renderer.setAnimationLoop(now => {
       const dt = (now - last) / 1000;
       last = now;
       this.tick(dt);
@@ -266,18 +266,18 @@ export class SceneView {
     for (const [id, d] of this.drawn)
       d.group.visible = id !== hiddenId && !d.group.userData.waiting;
 
-    for (const o of [...this.handles.children]) dispose(o);
+    for (const object of [...this.handles.children]) dispose(object);
     const sel = selected && selected !== hiddenId ? this.drawn.get(selected) : undefined;
     this.outlines.selected.selectedObjects = sel ? [sel.group] : [];
     if (sel && ['bendy', 'wire'].includes(partDef(sel.item.part)!.legs))
       sel.spots.forEach((p, i) => {
-        const m = new THREE.MeshBasicMaterial({
+        const material = new THREE.MeshBasicMaterial({
           color: '#ffb21a',
           depthTest: false,
           transparent: true,
         });
-        m.userData.own = true;
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 16), m);
+        material.userData.own = true;
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.44, 24, 16), material);
         ball.position.set(p.x, H + 0.3 + p.y, p.z);
         ball.renderOrder = 10;
         ball.userData.leg = i;
@@ -285,19 +285,19 @@ export class SceneView {
       });
   }
 
-  private leave(id: string, d: Drawn) {
+  private leave(id: string, drawn: Drawn) {
     this.drawn.delete(id);
-    d.tag.remove();
-    if (this.outlines.hover.selectedObjects[0] === d.group)
+    drawn.tag.remove();
+    if (this.outlines.hover.selectedObjects[0] === drawn.group)
       this.outlines.hover.selectedObjects = [];
-    const y = d.group.position.y;
+    const y = drawn.group.position.y;
     this.animate({
       length: 0.24,
       run: t => {
-        d.group.position.y = y + 5 * t * t;
-        d.group.scale.setScalar(Math.max(0.001, 1 - t * t));
+        drawn.group.position.y = y + 5 * t * t;
+        drawn.group.scale.setScalar(Math.max(0.001, 1 - t * t));
       },
-      done: () => dispose(d.group),
+      done: () => dispose(drawn.group),
     });
   }
 
@@ -311,10 +311,10 @@ export class SceneView {
       const lens = d.group.getObjectByName('lens') as THREE.Mesh | undefined;
       if (lens && reading?.light && id !== this.hiddenId) {
         // Where the part will rest, even while it is still dropping in.
-        const at = lens.getWorldPosition(V(0, 0, 0));
-        at.y += 2 + H + d.spots[0]!.y - d.group.position.y;
+        const point = lens.getWorldPosition(V(0, 0, 0));
+        point.y += 2 + H + d.spots[0]!.y - d.group.position.y;
         glows.push({
-          at,
+          at: point,
           color: `#${(lens.material as THREE.MeshStandardMaterial).color.getHexString()}`,
           strength: reading.light,
         });
@@ -329,24 +329,24 @@ export class SceneView {
               const [a, b] = f.strip.map(h => hole(h)!);
               return [{ amps: f.amps, points: [V(a!.x, 1.7, a!.z), V(b!.x, 1.7, b!.z)] }];
             }
-            const d = this.drawn.get(f.item);
-            if (!d || f.item === this.hiddenId) return [];
-            const y = d.group.position.y;
-            d.group.position.y = H + d.spots[0]!.y;
+            const drawn = this.drawn.get(f.item);
+            if (!drawn || f.item === this.hiddenId) return [];
+            const y = drawn.group.position.y;
+            drawn.group.position.y = H + drawn.spots[0]!.y;
             const points = routeOf(
-              partDef(d.item.part)!,
-              d.group,
-              d.spots,
-              d.item.props,
+              partDef(drawn.item.part)!,
+              drawn.group,
+              drawn.spots,
+              drawn.item.props,
               f.from,
               f.to,
             );
-            d.group.position.y = y;
+            drawn.group.position.y = y;
             return [{ amps: f.amps, points }];
           }),
     );
     this.outlines.trouble.selectedObjects = [
-      ...new Set(sim.warnings.filter(w => w.level === 'danger').flatMap(w => w.items)),
+      ...new Set(sim.warnings.filter(warning => warning.level === 'danger').flatMap(w => w.items)),
     ]
       .filter(id => id !== this.selected)
       .flatMap(id => this.drawn.get(id)?.group ?? []);
@@ -354,10 +354,10 @@ export class SceneView {
   }
 
   setHover(id: string | null) {
-    const g = id && id !== this.selected ? this.drawn.get(id)?.group : undefined;
+    const group = id && id !== this.selected ? this.drawn.get(id)?.group : undefined;
     const now = this.outlines.hover.selectedObjects[0];
-    if (g === now) return;
-    this.outlines.hover.selectedObjects = g ? [g] : [];
+    if (group === now) return;
+    this.outlines.hover.selectedObjects = group ? [group] : [];
     this.wake();
   }
 
@@ -385,22 +385,22 @@ export class SceneView {
       props,
       state,
     ]);
-    const to = V(
+    const point = V(
       o.x,
       H + (o.y ?? 0) + (state === 'float' ? 3.2 : def.legs === 'wire' ? 0 : 0.9),
       o.z,
     );
     if (key === this.ghost?.key) {
-      this.ghost.to.copy(to);
+      this.ghost.to.copy(point);
       return;
     }
     const from = this.ghost?.group.position.clone();
     if (this.ghost) dispose(this.ghost.group);
     const group = buildPart(def, points, rot, props);
     this.tint(group, state === 'bad' ? '#ff3b30' : null, state === 'bad' ? 0.55 : 0.92);
-    group.position.copy(from && def.legs !== 'wire' ? from : to);
+    group.position.copy(from && def.legs !== 'wire' ? from : point);
     this.scene.add(group);
-    this.ghost = { group, key, to };
+    this.ghost = { group, key, to: point };
   }
 
   /** Shows where the guide wants a part to go. */
@@ -416,22 +416,22 @@ export class SceneView {
   }
 
   private tint(group: THREE.Group, color: string | null, opacity: number) {
-    group.traverse(o => {
-      if (!(o instanceof THREE.Mesh)) return;
-      const old = o.material as THREE.MeshStandardMaterial;
-      const m = old.clone();
-      m.userData = { own: true };
-      m.transparent = true;
-      m.opacity = Math.min(opacity, old.opacity);
+    group.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      const old = object.material as THREE.MeshStandardMaterial;
+      const material = old.clone();
+      material.userData = { own: true };
+      material.transparent = true;
+      material.opacity = Math.min(opacity, old.opacity);
       if (color) {
-        m.color.set(color);
-        m.map = null;
-        m.emissive?.set(color).multiplyScalar(0.35);
-        m.metalness = 0;
+        material.color.set(color);
+        material.map = null;
+        material.emissive?.set(color).multiplyScalar(0.35);
+        material.metalness = 0;
       }
       if (old.userData.own) old.dispose();
-      o.material = m;
-      o.castShadow = !color;
+      object.material = material;
+      object.castShadow = !color;
     });
   }
 
@@ -446,30 +446,32 @@ export class SceneView {
       this.cam,
     );
   }
-  pickLeg(e: PointerEvent): number | null {
-    this.aim(e);
+  pickLeg(event: PointerEvent): number | null {
+    this.aim(event);
     return (
       (this.ray.intersectObjects(this.handles.children)[0]?.object.userData.leg as
         number | undefined) ?? null
     );
   }
   /** The part under the mouse. `action` is set on the bits you can press or switch. */
-  pick(e: PointerEvent): { id: string; action?: string } | null {
-    this.aim(e);
-    const groups = [...this.drawn.values()].map(d => d.group).filter(g => g.visible);
-    let o: THREE.Object3D | null = this.ray.intersectObjects(groups, true)[0]?.object ?? null;
-    const action = o?.userData.action as string | undefined;
-    while (o && !o.userData.itemId) o = o.parent;
-    return o ? { id: o.userData.itemId as string, action } : null;
+  pick(event: PointerEvent): { id: string; action?: string } | null {
+    this.aim(event);
+    const groups = [...this.drawn.values()]
+      .map(drawn => drawn.group)
+      .filter(group => group.visible);
+    let object: THREE.Object3D | null = this.ray.intersectObjects(groups, true)[0]?.object ?? null;
+    const action = object?.userData.action as string | undefined;
+    while (object && !object.userData.itemId) object = object.parent;
+    return object ? { id: object.userData.itemId as string, action } : null;
   }
   /** The metal pin nearest to the mouse, on any part. */
   pickPost(e: { clientX: number; clientY: number }, reach = 13): string | null {
     let best: string | null = null;
     let near = reach;
     for (const i of this.items)
-      for (const p of partDef(i.part)?.posts ?? []) {
-        if (p.kind !== 'post') continue;
-        const loc = `@${i.id}.${p.id}`;
+      for (const post of partDef(i.part)?.posts ?? []) {
+        if (post.kind !== 'post') continue;
+        const loc = `@${i.id}.${post.id}`;
         const at = locate(loc, this.items, partDef)!;
         const s = this.toScreen(V(at.x, H + at.y + 0.7, at.z));
         const d = Math.hypot(s.x - e.clientX, s.y - e.clientY);
@@ -483,21 +485,21 @@ export class SceneView {
   /** Where the mouse points on the board's top surface. */
   pickSurface(e: { clientX: number; clientY: number }): { x: number; z: number } | null {
     this.aim(e);
-    const p = this.ray.ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -H), V(0, 0, 0));
-    return p && { x: p.x, z: p.z };
+    const point = this.ray.ray.intersectPlane(new THREE.Plane(V(0, 1, 0), -H), V(0, 0, 0));
+    return point && { x: point.x, z: point.z };
   }
-  private toScreen(v: THREE.Vector3) {
-    v.project(this.cam);
+  private toScreen(point: THREE.Vector3) {
+    point.project(this.cam);
     return {
-      x: ((v.x + 1) / 2) * this.stage.clientWidth,
-      y: ((1 - v.y) / 2) * this.stage.clientHeight,
-      ok: v.z < 1 && Math.abs(v.x) < 1 && Math.abs(v.y) < 1,
+      x: ((point.x + 1) / 2) * this.stage.clientWidth,
+      y: ((1 - point.y) / 2) * this.stage.clientHeight,
+      ok: point.z < 1 && Math.abs(point.x) < 1 && Math.abs(point.y) < 1,
     };
   }
   screenOf(id: string) {
-    const h = hole(id)!;
+    const found = hole(id)!;
     this.cam.updateMatrixWorld();
-    return this.toScreen(V(h.x, H, h.z));
+    return this.toScreen(V(found.x, H, found.z));
   }
   screenOfPost(loc: string) {
     const p = locate(loc, this.items, partDef)!;
@@ -506,12 +508,12 @@ export class SceneView {
   }
   /** Screen position just above a part. */
   topOf(id: string) {
-    const d = this.drawn.get(id);
-    if (!d || !d.group.visible) return null;
-    const b = new THREE.Box3().setFromObject(d.group);
-    const c = b.getCenter(V(0, 0, 0));
-    c.y = b.max.y;
-    return this.toScreen(c);
+    const drawn = this.drawn.get(id);
+    if (!drawn || !drawn.group.visible) return null;
+    const bounds = new THREE.Box3().setFromObject(drawn.group);
+    const point = bounds.getCenter(V(0, 0, 0));
+    point.y = bounds.max.y;
+    return this.toScreen(point);
   }
 
   // ---------- camera and light
@@ -533,7 +535,7 @@ export class SceneView {
 
   private frame(
     dir: THREE.Vector3,
-    c: THREE.Vector3,
+    point: THREE.Vector3,
     w: number,
     h: number,
   ): [THREE.Vector3, THREE.Vector3] {
@@ -544,14 +546,14 @@ export class SceneView {
     const freeW = Math.max(200, W - i.left - i.right);
     const freeH = Math.max(160, Hh - i.top - i.bottom);
     const d = Math.max(((h / 2 / f) * Hh) / freeH, ((w / 2 / f) * Hh) / freeW) * 1.06;
-    return [c.clone().addScaledVector(dir.normalize(), Math.min(d, 185)), c];
+    return [point.clone().addScaledVector(dir.normalize(), Math.min(d, 185)), point];
   }
   /** The board and everything around it, from left to right. */
   private extent() {
-    const b = new THREE.Box3(V(-33, 0, -11), V(33, 0, 11));
-    for (const d of this.drawn.values()) b.expandByObject(d.group);
-    if (this.hologram) b.expandByObject(this.hologram);
-    return { middle: (b.min.x + b.max.x) / 2, width: b.max.x - b.min.x };
+    const bounds = new THREE.Box3(V(-33, 0, -11), V(33, 0, 11));
+    for (const drawn of this.drawn.values()) bounds.expandByObject(drawn.group);
+    if (this.hologram) bounds.expandByObject(this.hologram);
+    return { middle: (bounds.min.x + bounds.max.x) / 2, width: bounds.max.x - bounds.min.x };
   }
   private homeView() {
     const { middle, width } = this.extent();
@@ -559,14 +561,14 @@ export class SceneView {
   }
   /** Moves the camera only if this part landed outside the clear part of the window. */
   reveal(id: string) {
-    const d = this.drawn.get(id);
-    if (!d) return;
-    const b = new THREE.Box3().setFromObject(d.group);
+    const drawn = this.drawn.get(id);
+    if (!drawn) return;
+    const bounds = new THREE.Box3().setFromObject(drawn.group);
     const i = this.inset;
     const W = this.stage.clientWidth;
     const Hh = this.stage.clientHeight;
-    const out = [b.min, b.max].some(c => {
-      const p = this.toScreen(c.clone());
+    const out = [bounds.min, bounds.max].some(point => {
+      const p = this.toScreen(point.clone());
       return p.x < i.left || p.x > W - i.right || p.y < i.top || p.y > Hh - i.bottom;
     });
     if (out) this.view('home');
@@ -593,9 +595,9 @@ export class SceneView {
   view(name: ViewName) {
     const sel = this.selected ? this.drawn.get(this.selected) : undefined;
     if (name === 'fit' && sel) {
-      const b = new THREE.Box3().setFromObject(sel.group);
-      const s = Math.max(11, b.getSize(V(0, 0, 0)).length() * 1.4);
-      this.flyTo(...this.frame(V(-0.3, 0.75, 1), b.getCenter(V(0, 0, 0)), s, s * 0.8));
+      const bounds = new THREE.Box3().setFromObject(sel.group);
+      const s = Math.max(11, bounds.getSize(V(0, 0, 0)).length() * 1.4);
+      this.flyTo(...this.frame(V(-0.3, 0.75, 1), bounds.getCenter(V(0, 0, 0)), s, s * 0.8));
     } else if (name === 'top') this.flyTo(...this.frame(V(0, 1, 0.001), V(0, 0, 0), 68, 24));
     else if (name === 'front') this.flyTo(...this.frame(V(0, 0.09, 1), V(0, 4, 0), 68, 14));
     else if (name === 'side') this.flyTo(...this.frame(V(1, 0.12, 0), V(0, 4, 0), 28, 16));
@@ -605,18 +607,18 @@ export class SceneView {
   /** A picture of the circuit as it is now, always from the same angle. */
   picture(w: number, h: number, type = 'image/jpeg'): string {
     const { renderer: R, cam } = this;
-    const el = R.domElement;
+    const canvas = R.domElement;
     const pos = cam.position.clone();
     const quat = cam.quaternion.clone();
     const aspect = cam.aspect;
     const hidden = [this.ghost?.group, this.hologram, this.handles].filter(
-      o => !!o && o.visible,
+      group => !!group && group.visible,
     ) as THREE.Object3D[];
-    hidden.forEach(o => {
-      o.visible = false;
+    hidden.forEach(object => {
+      object.visible = false;
     });
     this.board.highlight([]);
-    const [W, Hh] = [el.width, el.height];
+    const [W, Hh] = [canvas.width, canvas.height];
     const scale = Math.min(W / w, Hh / h);
     const cw = w * scale;
     const ch = h * scale;
@@ -633,13 +635,13 @@ export class SceneView {
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
-    c.getContext('2d')!.drawImage(el, (W - cw) / 2, (Hh - ch) / 2, cw, ch, 0, 0, w, h);
+    c.getContext('2d')!.drawImage(canvas, (W - cw) / 2, (Hh - ch) / 2, cw, ch, 0, 0, w, h);
     cam.position.copy(pos);
     cam.quaternion.copy(quat);
     cam.aspect = aspect;
     this.applyShift();
-    hidden.forEach(o => {
-      o.visible = true;
+    hidden.forEach(object => {
+      object.visible = true;
     });
     this.wake();
     return c.toDataURL(type, 0.82);
@@ -670,15 +672,15 @@ export class SceneView {
     let busy = this.bench.update(dt);
     if (this.board.update(dt, still)) busy = true;
 
-    for (const a of [...this.animations]) {
+    for (const animation of [...this.animations]) {
       if (!this.board.ready && !still) break;
       busy = true;
-      if ((a.wait -= dt) > 0) continue;
-      a.t = Math.min(1, a.t + dt / a.length);
-      a.run(a.t);
-      if (a.t === 1) {
-        this.animations.splice(this.animations.indexOf(a), 1);
-        a.done?.();
+      if ((animation.wait -= dt) > 0) continue;
+      animation.t = Math.min(1, animation.t + dt / animation.length);
+      animation.run(animation.t);
+      if (animation.t === 1) {
+        this.animations.splice(this.animations.indexOf(animation), 1);
+        animation.done?.();
       }
     }
     const f = this.fly;
@@ -701,9 +703,9 @@ export class SceneView {
       busy = true;
     }
     if (this.ghost) {
-      const p = this.ghost.group.position;
-      if (p.distanceTo(this.ghost.to) > 0.005) {
-        p.lerp(this.ghost.to, still ? 1 : 1 - Math.exp(-dt * 26));
+      const point = this.ghost.group.position;
+      if (point.distanceTo(this.ghost.to) > 0.005) {
+        point.lerp(this.ghost.to, still ? 1 : 1 - Math.exp(-dt * 26));
         busy = true;
       }
     }

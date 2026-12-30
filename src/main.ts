@@ -23,8 +23,8 @@ import { tray } from './ui/tray';
 import { SceneView, type ViewName } from './view/scene';
 import { Studio } from './view/studio';
 
-for (const b of document.querySelectorAll<HTMLElement>('[data-icon]'))
-  b.prepend(icon(b.dataset.icon!));
+for (const element of document.querySelectorAll<HTMLElement>('[data-icon]'))
+  element.prepend(icon(element.dataset.icon!));
 
 // The mat and the board are printed with this font, so it has to be ready first.
 await Promise.all(
@@ -43,7 +43,7 @@ const bins = tray(app, act);
 const panel = details(app, act);
 alerts(app);
 const circuits = circuitsUi(app, act);
-const guide = coach(app, act, bins, c => circuits.open(c));
+const guide = coach(app, act, bins, circuit => circuits.open(circuit));
 scene.onFrame = panel.follow;
 
 const powerModule = () =>
@@ -59,8 +59,8 @@ const toggles: Record<string, () => void> = {
     app.set({ dots: !app.settings.dots });
   },
   power: () => {
-    const m = powerModule();
-    if (m) app.setProp(m.id, 'on', !m.props.on);
+    const item = powerModule();
+    if (item) app.setProp(item.id, 'on', !item.props.on);
   },
   labels: () => {
     sound.play('tap');
@@ -80,34 +80,34 @@ $('undo').onclick = () => act.undo();
 $('redo').onclick = () => act.redo();
 $('start-guide').onclick = () => guide.start();
 $('open-example').onclick = () => circuits.openExample(EXAMPLES[0]!);
-document.querySelectorAll<HTMLElement>('[data-v]').forEach(b => {
-  b.onclick = () => scene.view(b.dataset.v as ViewName);
+document.querySelectorAll<HTMLElement>('[data-v]').forEach(element => {
+  element.onclick = () => scene.view(element.dataset.v as ViewName);
 });
 
 function refresh() {
-  const s = app.settings;
-  const m = powerModule();
-  const fed = !!m && app.sim.readings.get(m.id)?.volts != null;
-  scene.show(app.sim, app.pressed, s.dots);
-  $('power').hidden = !m;
-  $('power').setAttribute('aria-pressed', String(!!m?.props.on && fed));
+  const settings = app.settings;
+  const item = powerModule();
+  const fed = !!item && app.sim.readings.get(item.id)?.volts != null;
+  scene.show(app.sim, app.pressed, settings.dots);
+  $('power').hidden = !item;
+  $('power').setAttribute('aria-pressed', String(!!item?.props.on && fed));
   $('power').replaceChildren(
     el('i', { className: 'lamp' }),
-    !m ? '' : !m.props.on ? 'Power is off' : fed ? 'Power is on' : 'No battery',
+    !item ? '' : !item.props.on ? 'Power is off' : fed ? 'Power is on' : 'No battery',
   );
-  sound.on = s.sound;
-  scene.showLabels = s.labels;
+  sound.on = settings.sound;
+  scene.showLabels = settings.labels;
   night();
-  scene.setNight(s.night);
+  scene.setNight(settings.night);
   $<HTMLButtonElement>('undo').disabled = !app.editor.canUndo;
   $<HTMLButtonElement>('redo').disabled = !app.editor.canRedo;
   for (const [id, on] of Object.entries({
     wire: act.drawingWire,
     xray: app.xray,
-    dots: s.dots,
-    labels: s.labels,
-    night: s.night,
-    sound: !s.sound,
+    dots: settings.dots,
+    labels: settings.labels,
+    night: settings.night,
+    sound: !settings.sound,
   }))
     $(id).setAttribute('aria-pressed', String(on));
   $('colors').hidden = !act.drawingWire;
@@ -210,15 +210,15 @@ function help() {
       }),
     ),
   );
-  box.onclick = e => {
-    if (e.target === box) box.close();
+  box.onclick = event => {
+    if (event.target === box) box.close();
   };
   box.showModal();
 }
 $('help').onclick = help;
 
 const find = palette((): Command[] => [
-  ...PARTS.filter(p => !p.comingIn).map(p => ({
+  ...PARTS.filter(def => !def.comingIn).map(p => ({
     name: p.name,
     kind: p.legs === 'wire' ? 'Draw it' : `Place it, ${Math.max(0, app.left(p))} left`,
     words: `${p.category} ${p.keywords ?? ''}`,
@@ -247,41 +247,41 @@ const find = palette((): Command[] => [
   ...EXAMPLES.map(x => ({ name: x.name, kind: 'Example', run: () => circuits.openExample(x) })),
   ...library
     .list()
-    .filter(e => e.id !== app.editor.circuit.id)
-    .map(e => ({
-      name: e.name,
+    .filter(entry => entry.id !== app.editor.circuit.id)
+    .map(entry => ({
+      name: entry.name,
       kind: 'Open circuit',
       run: () => {
-        const r = library.load(e.id);
+        const r = library.load(entry.id);
         if (r) circuits.open(r.circuit, r.skipped);
       },
     })),
 ]);
 $('find').onclick = find;
 
-addEventListener('keydown', e => {
-  const k = e.key.toLowerCase();
-  const ctrl = e.ctrlKey || e.metaKey;
+addEventListener('keydown', event => {
+  const k = event.key.toLowerCase();
+  const ctrl = event.ctrlKey || event.metaKey;
   if (document.querySelector('dialog[open]')) return;
   if (ctrl && k === 'k') {
-    e.preventDefault();
+    event.preventDefault();
     find();
     return;
   }
-  if (/INPUT|SELECT|TEXTAREA/.test((e.target as HTMLElement).tagName)) return;
+  if (/INPUT|SELECT|TEXTAREA/.test((event.target as HTMLElement).tagName)) return;
   if (ctrl) {
     const run = {
-      z: () => (e.shiftKey ? act.redo() : act.undo()),
+      z: () => (event.shiftKey ? act.redo() : act.undo()),
       y: () => act.redo(),
       d: () => act.copySelected(),
     }[k];
     if (run) {
-      e.preventDefault();
+      event.preventDefault();
       run();
     }
     return;
   }
-  if (e.altKey) return;
+  if (event.altKey) return;
   (
     ({
       escape: () => act.escape(),
@@ -298,12 +298,12 @@ addEventListener('keydown', e => {
       ' ': () => {
         const i = app.selectedItem;
         if (i && partDef(i.part)?.sim?.model === 'button') {
-          e.preventDefault();
+          event.preventDefault();
           app.press(i.id);
         }
       },
       '/': () => {
-        e.preventDefault();
+        event.preventDefault();
         find();
       },
       1: () => scene.view('front'),
@@ -315,8 +315,8 @@ addEventListener('keydown', e => {
   )[k]?.();
 });
 
-addEventListener('keyup', e => {
-  if (e.key === ' ') app.press(null);
+addEventListener('keyup', event => {
+  if (event.key === ' ') app.press(null);
 });
 addEventListener('blur', () => app.press(null));
 

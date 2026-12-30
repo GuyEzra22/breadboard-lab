@@ -8,7 +8,7 @@ const shapes = new Set(readdirSync('src/view/shapes').map(f => f.replace('.ts', 
 
 describe('part files', () => {
   it('match the kit list', () => {
-    const q = Object.fromEntries(PARTS.map(p => [p.id, p.quantity]));
+    const q = Object.fromEntries(PARTS.map(def => [def.id, def.quantity]));
     expect(q).toMatchObject({
       'resistor-220': 30,
       'resistor-10': 10,
@@ -50,13 +50,13 @@ describe('part files', () => {
     expect(PARTS).toHaveLength(38);
   });
   it('have legs, text and an existing shape once they can be placed', () => {
-    for (const p of PARTS.filter(p => !p.comingIn)) {
-      expect(p.pins.length, p.id).toBeGreaterThanOrEqual(2);
-      expect(new Set(p.pins.map(x => x.id)).size, p.id).toBe(p.pins.length);
-      expect(p.pins[0]!.at, p.id).toEqual([0, 0]);
-      expect(shapes.has(p.shape!.kind), p.id).toBe(true);
-      expect(hasModel(p.sim!.model), p.id).toBe(true);
-      expect(p.info.what && p.info.direction && p.info.howTo, p.id).toBeTruthy();
+    for (const def of PARTS.filter(p => !p.comingIn)) {
+      expect(def.pins.length, def.id).toBeGreaterThanOrEqual(2);
+      expect(new Set(def.pins.map(x => x.id)).size, def.id).toBe(def.pins.length);
+      expect(def.pins[0]!.at, def.id).toEqual([0, 0]);
+      expect(shapes.has(def.shape!.kind), def.id).toBe(true);
+      expect(hasModel(def.sim!.model), def.id).toBe(true);
+      expect(def.info.what && def.info.direction && def.info.howTo, def.id).toBeTruthy();
     }
   });
   it('give the right resistor colors', () => {
@@ -69,7 +69,7 @@ describe('part files', () => {
     expect(bandColors(5100, 3)).toEqual(['green', 'brown', 'black', 'brown', 'brown']);
   });
   it('mark direction only on parts that have one', () => {
-    expect(partDef('led-red')!.pins.map(p => p.polarity)).toEqual(['+', '-']);
-    expect(partDef('push-button')!.pins.some(p => p.polarity)).toBe(false);
+    expect(partDef('led-red')!.pins.map(pin => pin.polarity)).toEqual(['+', '-']);
+    expect(partDef('push-button')!.pins.some(pin => pin.polarity)).toBe(false);
   });
 });

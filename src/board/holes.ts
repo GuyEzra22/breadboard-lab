@@ -1,10 +1,7 @@
 // The 830-hole breadboard: where every hole is, and which holes are joined inside.
-// Units: 1 = one hole pitch (2.54 mm). x runs along the board, z points to the front.
+// Units: 1 = one hole pitch (2.54 mm).
+import { distance, type Point } from './geometry';
 
-export interface Point {
-  x: number;
-  z: number;
-}
 export interface Hole extends Point {
   id: string;
 }
@@ -25,61 +22,67 @@ export const ROW_Z: Record<string, number> = {
   i: -4.5,
   j: -5.5,
 };
-/** Rail ids: F = front, B = back. */
+/** z position of each rail. F = front, B = back. */
 export const RAIL_Z: Record<string, number> = { 'F+': 8.5, 'F-': 9.5, 'B-': -8.5, 'B+': -9.5 };
 
-export const columnX = (c: number) => c - 32;
-export const railX = (n: number) => -30 + n + Math.floor((n - 1) / 5);
+export const columnX = (column: number) => column - 32;
+/** Rail holes come in groups of 5 with a gap of one hole between groups. */
+export const railX = (index: number) => -30 + index + Math.floor((index - 1) / 5);
 
-const all: Hole[] = [];
-for (let c = 1; c <= COLUMNS; c++)
-  for (const [row, z] of Object.entries(ROW_Z)) all.push({ id: `${row}${c}`, x: columnX(c), z });
-for (let n = 1; n <= RAIL_HOLES; n++)
-  for (const [rail, z] of Object.entries(RAIL_Z)) all.push({ id: `${rail}${n}`, x: railX(n), z });
+export const HOLES: readonly Hole[] = [
+  ...Array.from({ length: COLUMNS }, (_, i) => i + 1).flatMap(column =>
+    Object.entries(ROW_Z).map(([row, z]) => ({ id: `${row}${column}`, x: columnX(column), z })),
+  ),
+  ...Array.from({ length: RAIL_HOLES }, (_, i) => i + 1).flatMap(index =>
+    Object.entries(RAIL_Z).map(([rail, z]) => ({ id: `${rail}${index}`, x: railX(index), z })),
+  ),
+];
+const holesById = new Map(HOLES.map(spot => [spot.id, spot]));
+const holesByPosition = new Map(HOLES.map(spot => [`${spot.x},${spot.z}`, spot]));
 
-export const HOLES: readonly Hole[] = all;
-const byId = new Map(all.map(h => [h.id, h]));
-const byPos = new Map(all.map(h => [`${h.x},${h.z}`, h]));
+export const hole = (id: string) => holesById.get(id);
+export const holeAt = (x: number, z: number) => holesByPosition.get(`${x},${z}`);
+export const isRail = (id: string) => /^[FB][+-]/.test(id);
 
-export const hole = (id: string) => byId.get(id);
-export const holeAt = (x: number, z: number) => byPos.get(`${x},${z}`);
+/** Snaps to the grid the holes are on. Rows sit at half steps. */
+export const snapToGrid = ({ x, z }: Point): Point => ({
+  x: Math.round(x),
+  z: Math.round(z - 0.5) + 0.5,
+});
 
-export function nearestHole(p: Point, maxDistance = 0.75): Hole | undefined {
-  const x = Math.round(p.x);
-  const z = Math.round(p.z - 0.5) + 0.5;
-  let best: Hole | undefined;
-  let bestD = maxDistance;
-  for (let dx = -1; dx <= 1; dx++)
-    for (let dz = -1; dz <= 1; dz++) {
-      const h = holeAt(x + dx, z + dz);
-      if (!h) continue;
-      const d = Math.hypot(h.x - p.x, h.z - p.z);
-      if (d <= bestD) {
-        best = h;
-        bestD = d;
-      }
+export function nearestHole(point: Point, maxDistance = 0.75): Hole | undefined {
+  const { x, z } = snapToGrid(point);
+  let nearest: Hole | undefined;
+  for (const dx of [-1, 0, 1])
+    for (const dz of [-1, 0, 1]) {
+      const candidate = holeAt(x + dx, z + dz);
+      if (!candidate || distance(candidate, point) > maxDistance) continue;
+      if (!nearest || distance(candidate, point) < distance(nearest, point)) nearest = candidate;
     }
-  return best;
+  return nearest;
 }
 
 /** The metal strip under a hole. Holes with the same strip name are joined. */
 export function stripOf(id: string, splitRails = false): string {
   const rail = /^([FB][+-])(\d+)$/.exec(id);
-  if (rail)
-    return splitRails ? `${rail[1]}:${+rail[2]! <= RAIL_HOLES / 2 ? 'left' : 'right'}` : rail[1]!;
-  const m = /^([a-j])(\d+)$/.exec(id);
-  if (!m) throw new Error(`Not a hole: ${id}`);
-  return `${m[1]! <= 'e' ? 'a-e' : 'f-j'}:${m[2]}`;
+  if (rail) {
+    if (!splitRails) return rail[1]!;
+    return `${rail[1]}:${Number(rail[2]) <= RAIL_HOLES / 2 ? 'left' : 'right'}`;
+  }
+  const main = /^([a-j])(\d+)$/.exec(id);
+  if (!main) throw new Error(`Not a hole: ${id}`);
+  return `${main[1]! <= 'e' ? 'a-e' : 'f-j'}:${main[2]}`;
 }
 
 export function joinedHoles(id: string, splitRails = false): Hole[] {
   const strip = stripOf(id, splitRails);
-  return all.filter(h => stripOf(h.id, splitRails) === strip);
+  return HOLES.filter(spot => stripOf(spot.id, splitRails) === strip);
 }
 
+/** "front + rail" for "F+". */
+export const railName = (rail: string) =>
+  `${rail[0] === 'F' ? 'front' : 'back'} ${rail[1] === '+' ? '+' : '−'} rail`;
+
 /** Plain-word name, e.g. "a15" or "front + rail, hole 3". */
-export function holeName(id: string): string {
-  const rail = /^([FB])([+-])(\d+)$/.exec(id);
-  if (!rail) return id;
-  return `${rail[1] === 'F' ? 'front' : 'back'} ${rail[2] === '+' ? '+' : '−'} rail, hole ${rail[3]}`;
-}
+export const holeName = (id: string): string =>
+  isRail(id) ? `${railName(id)}, hole ${id.slice(2)}` : id;
