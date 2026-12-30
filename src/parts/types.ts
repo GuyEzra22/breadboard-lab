@@ -6,6 +6,8 @@ export type Props = Record<string, string | number | boolean>;
 export interface PinDef {
   id: string;
   name: string;
+  /** Used on the close-up picture when the legs are too close for full names. */
+  short?: string;
   /** What this leg is for, in simple words. */
   info: string;
   polarity?: '+' | '-';

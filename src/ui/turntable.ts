@@ -57,7 +57,7 @@ export function turntable(studio: Studio, def: PartDef, props: Props) {
 
 function legLabels(def: PartDef): HTMLElement[] {
   if (def.pins.length > MAX_LABELED_PINS || def.legs === 'plug') return [];
-  return def.pins.map(pin => el('span', { textContent: shortName(pin.name) }));
+  return def.pins.map(pin => el('span', { textContent: pin.short ?? shortName(pin.name) }));
 }
 /** "Leg A1" becomes "A1", and "Front + leg" becomes "+". */
 const shortName = (name: string) =>

@@ -1,14 +1,7 @@
+import { BURN_AMPS, brightness, STEADY_MAX_AMPS } from '../led-light';
 import { ampsText, TYPICAL_LED_AMPS, voltsAcross, type Model } from '../model';
 
-const VISIBLE_AMPS = 2e-5;
 const DIM_AMPS = 0.002;
-const STEADY_MAX_AMPS = 0.0205;
-const BURN_AMPS = 0.03;
-const MAX_LIGHT = 1.7;
-
-/** Eyes notice changes in dim light more than in bright light, so brightness is not a straight line. */
-const brightness = (amps: number) =>
-  amps > VISIBLE_AMPS ? Math.min(MAX_LIGHT, (amps / TYPICAL_LED_AMPS) ** 0.45) : 0;
 
 function describe(amps: number, light: number) {
   if (!light) return 'Dark.';

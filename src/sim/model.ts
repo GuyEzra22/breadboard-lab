@@ -30,6 +30,8 @@ export interface Reading {
   volts: number | null;
   /** 0 = dark, 1 = normal brightness. Only for parts that light up. */
   light?: number;
+  /** The color of that light, for parts that can change it. */
+  color?: string;
   /** What it's doing, in simple words. */
   text?: string;
 }

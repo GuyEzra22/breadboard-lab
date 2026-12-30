@@ -56,4 +56,19 @@ export const EXAMPLES: Example[] = [
       ...branch('resistor-10000', 36, 28, 34),
     ],
   },
+  {
+    name: 'Mix colors',
+    about: 'All three colors of the RGB LED are on. Delete a red wire to change the mix.',
+    items: [
+      ...power,
+      item('led', 'led-rgb', ['e20', 'e21', 'e22', 'e23'], { shared: '-' }),
+      item('resistor-red', 'resistor-220', ['d20', 'd14']),
+      item('resistor-green', 'resistor-220', ['c22', 'c28']),
+      item('resistor-blue', 'resistor-220', ['b23', 'b31']),
+      item('wire-red', 'jumper-wires', ['F+11', 'a14'], RED),
+      item('wire-green', 'jumper-wires', ['F+24', 'a28'], RED),
+      item('wire-blue', 'jumper-wires', ['F+28', 'a31'], RED),
+      item('black', 'jumper-wires', ['a21', 'F-19'], BLACK),
+    ],
+  },
 ];

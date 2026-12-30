@@ -189,6 +189,29 @@ describe('diode', () => {
   });
 });
 
+describe('RGB LED', () => {
+  const items = EXAMPLES.find(({ name }) => name === 'Mix colors')!.items;
+  const reading = (list: Item[]) => run(list).readings.get('led')!;
+  const withShared = (shared: string) =>
+    items.map(i => (i.id === 'led' ? { ...i, props: { shared } } : i));
+
+  it('mixes the colors that are on', () => {
+    expect(reading(items).text).toBe('Lit: red + green + blue.');
+    const redOnly = without(without(items, 'wire-green'), 'wire-blue');
+    expect(reading(redOnly).text).toBe('Lit: red.');
+    expect(reading(redOnly).color).toBe('rgb(255, 0, 0)');
+  });
+  it('has the right current for each color', () => {
+    // 5V minus the LED's own volts, over 220 ohm.
+    expect(Math.abs(mA(items, 'resistor-red'))).toBeCloseTo(13.9, 0);
+    expect(Math.abs(mA(items, 'resistor-green'))).toBeCloseTo(8.7, 0);
+  });
+  it('stays dark and says why when it is the other kind', () => {
+    expect(reading(withShared('+')).light).toBe(0);
+    expect(titles(withShared('+'))).toEqual(['This RGB LED is backwards']);
+  });
+});
+
 describe('plugs, pins and headers', () => {
   it('the plug only goes into a free power socket', () => {
     const def = partDef('battery-9v')!;
