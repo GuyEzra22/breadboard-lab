@@ -1,3 +1,5 @@
 dist/
 package-lock.json
 breadboard-reference.html
+.github/modernize/
+docs/agents/
