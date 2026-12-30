@@ -8,8 +8,60 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='16' rx='3' fill='%231f7099'/><g fill='white'><circle cx='5' cy='5' r='1.5'/><circle cx='11' cy='5' r='1.5'/><circle cx='5' cy='11' r='1.5'/><circle cx='11' cy='11' r='1.5' fill='%23ffb21a'/></g></svg>"
     />
+    <!-- Here and not in style.css, because it has to show before the app's files arrive. -->
+    <style>
+      #loading {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 22px;
+        background: #0f3a4f;
+        color: #cfe3ea;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      #loading div {
+        display: flex;
+        gap: 12px;
+      }
+      #loading i {
+        width: 16px;
+        height: 16px;
+        border-radius: 4px;
+        background: #0a2735;
+      }
+      #loading i::after {
+        content: '';
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: #ffb21a;
+        box-shadow: 0 0 14px #ffb21a;
+        opacity: 0;
+        animation: current 1.2s calc(var(--hole) * 0.12s) infinite;
+      }
+      @keyframes current {
+        25% {
+          opacity: 1;
+        }
+        60% {
+          opacity: 0;
+        }
+      }
+    </style>
   </head>
   <body class="opening">
+    <div id="loading" role="status">
+      <div>
+        <i style="--hole: 0"></i><i style="--hole: 1"></i><i style="--hole: 2"></i
+        ><i style="--hole: 3"></i><i style="--hole: 4"></i>
+      </div>
+      Setting up your bench…
+    </div>
     <main id="stage" aria-label="3D workbench"></main>
 
     <header id="bar">

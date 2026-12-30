@@ -80,8 +80,16 @@ addEventListener('resize', () => updateLayout(scene));
 scene.onFrame = bar.follow;
 
 playOpening();
+// The first frame is drawn before the second one is asked for, so the board is there by then.
+requestAnimationFrame(() => requestAnimationFrame(hideLoading));
 if (lastTime.skipped.length)
   toast(`Some parts could not be loaded. ${lastTime.skipped.join(' ')}`, 10000);
+
+function hideLoading() {
+  const loading = $('loading');
+  const fade = loading.animate([{ opacity: 0 }], 300);
+  fade.onfinish = () => loading.remove();
+}
 
 /** The board builds itself, then the tray slides in. Any click or key skips it. */
 function playOpening() {
