@@ -1,4 +1,6 @@
 import type { PartDef } from '../types';
+import { RED_WIRE } from '../wire-colors';
+
 export default {
   id: 'jumper-wires',
   name: 'Jumper wire',
@@ -11,7 +13,7 @@ export default {
     { id: '2', name: 'End 2', info: 'The other end.', at: [5, 0] },
   ],
   joins: [['1', '2']],
-  props: { color: '#d92b2b' },
+  props: { color: RED_WIRE },
   info: {
     what: 'Joins two holes, as if they were the same piece of metal. The color changes nothing. It only helps you keep track.',
     direction: 'No + or −. Many people use red for + and black for −.',

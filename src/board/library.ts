@@ -3,17 +3,17 @@ import { emptyCircuit, newId, type Circuit, type FindPart } from './circuit';
 import { fromJson, toJson } from './file';
 
 export type KeyValue = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
 export interface Entry {
   id: string;
   name: string;
   updated: number;
 }
-
-const INDEX = 'bbl:index';
-const CURRENT = 'bbl:current';
-const QUANTITIES = 'bbl:quantities';
-const SETTINGS = 'bbl:settings';
-const key = (id: string) => `bbl:circuit:${id}`;
+export interface LoadedCircuit {
+  circuit: Circuit;
+  /** Why some parts were left out. */
+  skipped: string[];
+}
 
 export interface Settings {
   splitRails: boolean;
@@ -22,6 +22,20 @@ export interface Settings {
   sound: boolean;
   dots: boolean;
 }
+const DEFAULT_SETTINGS: Settings = {
+  splitRails: false,
+  labels: false,
+  night: false,
+  sound: true,
+  dots: true,
+};
+
+const INDEX = 'bbl:index';
+const CURRENT = 'bbl:current';
+const QUANTITIES = 'bbl:quantities';
+const SETTINGS = 'bbl:settings';
+const circuitKey = (id: string) => `bbl:circuit:${id}`;
+const pictureKey = (id: string) => `bbl:picture:${id}`;
 
 export class Library {
   constructor(
@@ -29,93 +43,95 @@ export class Library {
     private find: FindPart,
   ) {}
 
-  private read<T>(k: string, fallback: T): T {
+  private read<T>(key: string, fallback: T): T {
     try {
-      return (JSON.parse(this.store.getItem(k) ?? 'null') as T | null) ?? fallback;
+      return (JSON.parse(this.store.getItem(key) ?? 'null') as T | null) ?? fallback;
     } catch {
       return fallback;
     }
   }
+  private write(key: string, value: unknown) {
+    this.store.setItem(key, JSON.stringify(value));
+  }
 
+  /** Saved circuits, newest first. */
   list(): Entry[] {
-    return this.read<Entry[]>(INDEX, []).sort((entry, b) => b.updated - entry.updated);
+    return this.read<Entry[]>(INDEX, []).sort((a, b) => b.updated - a.updated);
   }
 
   save(circuit: Circuit) {
-    this.store.setItem(key(circuit.id), toJson(circuit));
-    const rest = this.list().filter(entry => entry.id !== circuit.id);
-    this.store.setItem(
-      INDEX,
-      JSON.stringify([{ id: circuit.id, name: circuit.name, updated: Date.now() }, ...rest]),
-    );
-    this.store.setItem(CURRENT, JSON.stringify(circuit.id));
+    const { id, name } = circuit;
+    this.store.setItem(circuitKey(id), toJson(circuit));
+    const others = this.list().filter(entry => entry.id !== id);
+    this.write(INDEX, [{ id, name, updated: Date.now() }, ...others]);
+    this.write(CURRENT, id);
   }
 
-  load(id: string): { circuit: Circuit; skipped: string[] } | null {
-    const text = this.store.getItem(key(id));
+  load(id: string): LoadedCircuit | null {
+    const text = this.store.getItem(circuitKey(id));
     if (!text) return null;
     try {
-      const r = fromJson(text, this.find);
-      return { circuit: { ...r.circuit, id }, skipped: r.skipped };
+      const { circuit, skipped } = fromJson(text, this.find);
+      return { circuit: { ...circuit, id }, skipped };
     } catch {
       return null;
     }
   }
 
   /** The circuit from last time, or a new empty one. */
-  loadLast() {
-    const id = this.read<string>(CURRENT, '');
+  loadLast(): LoadedCircuit {
     return (
-      (id && this.load(id)) || { circuit: emptyCircuit(this.freeName('My circuit')), skipped: [] }
+      this.load(this.read(CURRENT, '')) ?? {
+        circuit: emptyCircuit(this.freeName('My circuit')),
+        skipped: [],
+      }
     );
   }
 
-  /** Small pictures for the circuits window. Losing one doesn't matter, so a full storage is ignored. */
-  setPicture(id: string, data: string) {
-    try {
-      this.store.setItem(`bbl:picture:${id}`, data);
-    } catch {
-      /* no room */
-    }
-  }
-  picture(id: string) {
-    return this.store.getItem(`bbl:picture:${id}`);
-  }
-
   remove(id: string) {
-    this.store.removeItem(`bbl:picture:${id}`);
-    this.store.removeItem(key(id));
-    this.store.setItem(INDEX, JSON.stringify(this.list().filter(entry => entry.id !== id)));
+    this.store.removeItem(pictureKey(id));
+    this.store.removeItem(circuitKey(id));
+    this.write(
+      INDEX,
+      this.list().filter(entry => entry.id !== id),
+    );
   }
 
   duplicate(circuit: Circuit): Circuit {
     return { ...circuit, id: newId(), name: this.freeName(`${circuit.name} copy`) };
   }
 
-  freeName(base: string) {
-    const names = new Set(this.list().map(entry => entry.name));
-    if (!names.has(base)) return base;
-    for (let n = 2; ; n++) if (!names.has(`${base} ${n}`)) return `${base} ${n}`;
+  /** "My circuit", or "My circuit 2" when that name is taken. */
+  freeName(base: string): string {
+    const taken = new Set(this.list().map(entry => entry.name));
+    let name = base;
+    for (let number = 2; taken.has(name); number++) name = `${base} ${number}`;
+    return name;
+  }
+
+  /** Small pictures for the circuits window. Losing one doesn't matter, so a full storage is ignored. */
+  setPicture(id: string, dataUrl: string) {
+    try {
+      this.store.setItem(pictureKey(id), dataUrl);
+    } catch {
+      /* no room */
+    }
+  }
+  picture(id: string) {
+    return this.store.getItem(pictureKey(id));
   }
 
   quantity(partId: string, fallback: number) {
     return this.read<Record<string, number>>(QUANTITIES, {})[partId] ?? fallback;
   }
-  setQuantity(partId: string, n: number) {
-    this.store.setItem(QUANTITIES, JSON.stringify({ ...this.read(QUANTITIES, {}), [partId]: n }));
+  setQuantity(partId: string, quantity: number) {
+    this.write(QUANTITIES, { ...this.read(QUANTITIES, {}), [partId]: quantity });
   }
 
   get settings(): Settings {
-    return {
-      splitRails: false,
-      labels: false,
-      night: false,
-      sound: true,
-      dots: true,
-      ...this.read<Partial<Settings>>(SETTINGS, {}),
-    };
+    return { ...DEFAULT_SETTINGS, ...this.read<Partial<Settings>>(SETTINGS, {}) };
   }
-  set settings(s: Settings) {
-    this.store.setItem(SETTINGS, JSON.stringify(s));
+  set settings(settings: Settings) {
+    this.write(SETTINGS, settings);
   }
 }

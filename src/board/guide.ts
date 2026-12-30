@@ -1,4 +1,5 @@
 // The step-by-step first build. Pure logic, so it can be tested without a screen.
+import { BLACK_WIRE, RED_WIRE } from '../parts/wire-colors';
 import type { Item } from './circuit';
 import { MODULE_HOLES } from './examples';
 import { hole, stripOf } from './holes';
@@ -39,14 +40,14 @@ export const FIRST_LIGHT: Step[] = [
   {
     part: 'jumper-wires',
     holes: ['F+10', 'a15'],
-    color: '#d92b2b',
+    color: RED_WIRE,
     title: 'Connect the + side',
     text: 'Click the glowing hole on the front + rail, then the glowing hole in column 15.',
   },
   {
     part: 'jumper-wires',
     holes: ['a24', 'F-20'],
-    color: '#17191b',
+    color: BLACK_WIRE,
     title: 'Connect the − side',
     text: 'Click the glowing hole in column 24, then the one on the front − rail. Electricity needs a way back, or nothing flows.',
   },
@@ -75,25 +76,29 @@ export const FIRST_LIGHT: Step[] = [
   },
 ];
 
+const POWER_SOURCES = ['battery-9v', 'adapter-9v'];
 export type StepState = 'todo' | 'done' | 'backwards';
 
-/** `lit` is true once an LED has lit up. Any hole on the right strip counts, because they are the same piece of metal. */
-export function stepState(step: Step, items: Item[], split = false, lit = false): StepState {
+/**
+ * Finds out if a step is done. `lit` is true once an LED has lit up.
+ * Any hole on the right strip counts, because they are the same piece of metal.
+ */
+export function stepState(step: Step, items: Item[], splitRails = false, lit = false): StepState {
+  const doneWhen = (isDone: boolean): StepState => (isDone ? 'done' : 'todo');
   if (step.action === 'plug')
-    return items.some(i => i.part === 'battery-9v' || i.part === 'adapter-9v') ? 'done' : 'todo';
-  if (step.action === 'switch') return items.some(i => i.props.on === true) ? 'done' : 'todo';
-  if (step.action === 'press') return lit ? 'done' : 'todo';
-  const strips = (holes: string[]) => holes.map(h => (hole(h) ? stripOf(h, split) : h));
-  const want = strips(step.holes!);
-  let state: StepState = 'todo';
-  for (const i of items) {
-    if (i.part !== step.part) continue;
-    const got = strips(i.holes);
-    if (got.join() === want.join()) return 'done';
-    if ([...got].sort().join() === [...want].sort().join()) {
-      if (!step.fixed) return 'done';
-      state = 'backwards';
-    }
-  }
-  return state;
+    return doneWhen(items.some(item => POWER_SOURCES.includes(item.part)));
+  if (step.action === 'switch') return doneWhen(items.some(item => item.props.on === true));
+  if (step.action === 'press') return doneWhen(lit);
+
+  const stripsOf = (holes: string[]) =>
+    holes.map(loc => (hole(loc) ? stripOf(loc, splitRails) : loc));
+  const wanted = stripsOf(step.holes!);
+  const placed = items
+    .filter(item => item.part === step.part)
+    .map(item => stripsOf(item.holes))
+    .filter(strips => sorted(strips) === sorted(wanted));
+  if (!placed.length) return 'todo';
+  const isRightWay = !step.fixed || placed.some(strips => strips.join() === wanted.join());
+  return isRightWay ? 'done' : 'backwards';
 }
+const sorted = (strips: string[]) => [...strips].sort().join();

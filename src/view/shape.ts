@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Point } from '../board/geometry';
 import type { PartDef, Props } from '../parts/types';
 import type { Reading } from '../sim/model';
-import { H, V } from './build';
+import { H, STRIP_HEIGHT, V } from './build';
 
 export interface ShapeInput {
   /** Distance between the first and last leg, for bendy parts and wires. */
@@ -24,6 +24,7 @@ export type Place = (id: string) => THREE.Vector3;
 
 /** Builds the part around its first leg. y = 0 is where that leg meets the board. Bendy parts lie along +x. */
 export type Shape = (group: THREE.Group, input: ShapeInput) => void;
+
 interface ShapeFile {
   default: Shape;
   /** Shows what the simulation found: light, a pressed button, a switch. */
@@ -34,41 +35,38 @@ interface ShapeFile {
 
 const files = import.meta.glob<ShapeFile>('./shapes/*.ts', { eager: true });
 const shapes = new Map(
-  Object.entries(files).map(([path, f]) => [/([^/]+)\.ts$/.exec(path)![1]!, f]),
+  Object.entries(files).map(([path, file]) => [/([^/]+)\.ts$/.exec(path)![1]!, file]),
 );
+const shapeOf = (def: PartDef) => shapes.get(def.shape!.kind)!;
+
 export type BuildPoint = Point & { y?: number };
 
 function inputFor(def: PartDef, points: BuildPoint[], props: Props): ShapeInput {
-  const a = points[0]!;
-  const b = points.at(-1)!;
+  const first = points[0]!;
+  const last = points.at(-1)!;
   return {
-    length: Math.hypot(b.x - a.x, b.z - a.z),
-    rise: (b.y ?? 0) - (a.y ?? 0),
+    length: Math.hypot(last.x - first.x, last.z - first.z),
+    rise: (last.y ?? 0) - (first.y ?? 0),
     props: { ...def.props, ...props },
     options: def.shape!,
   };
 }
 
-export function buildPart(
-  def: PartDef,
-  points: BuildPoint[],
-  rot: number,
-  props: Props,
-): THREE.Group {
+export function buildPart(def: PartDef, points: BuildPoint[], rot: number, props: Props) {
   const group = new THREE.Group();
   const first = points[0]!;
   const last = points.at(-1)!;
-  shapes.get(def.shape!.kind)!.default(group, inputFor(def, points, props));
+  shapeOf(def).default(group, inputFor(def, points, props));
   group.position.set(first.x, H + (first.y ?? 0), first.z);
-  group.rotation.y =
-    def.legs === 'rigid' || def.legs === 'plug'
-      ? (rot * Math.PI) / 2
-      : -Math.atan2(last.z - first.z, last.x - first.x);
+  const turnsAsAWhole = def.legs === 'rigid' || def.legs === 'plug';
+  group.rotation.y = turnsAsAWhole
+    ? (rot * Math.PI) / 2
+    : -Math.atan2(last.z - first.z, last.x - first.x);
   return group;
 }
 
 export const setLive = (def: PartDef, group: THREE.Group, state: LiveState) =>
-  shapes.get(def.shape!.kind)!.live?.(group, state);
+  shapeOf(def).live?.(group, state);
 
 /** The path current takes through a part, in world positions. */
 export function routeOf(
@@ -80,28 +78,21 @@ export function routeOf(
   to: string,
 ): THREE.Vector3[] {
   group.updateMatrixWorld();
+  const legPoint = (id: string) => points[def.pins.findIndex(pin => pin.id === id)];
   const at: Place = id => {
-    const leg = def.pins.findIndex(pin => pin.id === id);
-    if (leg >= 0) {
-      const p = points[leg]!;
-      return group.worldToLocal(V(p.x, group.position.y + (p.y ?? 0) - (points[0]!.y ?? 0), p.z));
-    }
-    const post = def.posts!.find(p => p.id === id)!;
-    return V(...post.at);
+    const leg = legPoint(id);
+    if (!leg) return V(...def.posts!.find(post => post.id === id)!.at);
+    const height = group.position.y + (leg.y ?? 0) - (points[0]!.y ?? 0);
+    return group.worldToLocal(V(leg.x, height, leg.z));
   };
-  const inside = shapes
-    .get(def.shape!.kind)!
-    .route?.(inputFor(def, points, props), from, to, at) ?? [
-    at(from),
-    at(from).setY(0.8),
-    at(to).setY(0.8),
-    at(to),
-  ];
-  const path = inside.map(point => group.localToWorld(point.clone()));
+  const straight = () => [at(from), at(from).setY(0.8), at(to).setY(0.8), at(to)];
+  const route = shapeOf(def).route?.(inputFor(def, points, props), from, to, at) ?? straight();
+  const path = route.map(point => group.localToWorld(point.clone()));
+
   // Legs in holes reach down to the metal strip.
-  const down = (id: string, end: THREE.Vector3) => {
-    const p = points[def.pins.findIndex(x => x.id === id)];
-    return p && !p.y ? [V(end.x, 1.7, end.z)] : [];
+  const stripBelow = (id: string, end: THREE.Vector3) => {
+    const leg = legPoint(id);
+    return leg && !leg.y ? [V(end.x, STRIP_HEIGHT, end.z)] : [];
   };
-  return [...down(from, path[0]!), ...path, ...down(to, path.at(-1)!)];
+  return [...stripBelow(from, path[0]!), ...path, ...stripBelow(to, path.at(-1)!)];
 }

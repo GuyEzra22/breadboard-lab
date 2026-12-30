@@ -1,9 +1,9 @@
 // Finds every part file in ./kit on its own. To add a part, add a file there.
-import type { PartDef } from './types';
+import type { Category, PartDef } from './types';
 
 const files = import.meta.glob<{ default: PartDef | PartDef[] }>('./kit/*.ts', { eager: true });
 
-const ORDER = [
+const ORDER: Category[] = [
   'Wires',
   'Resistors',
   'Lights',
@@ -17,12 +17,12 @@ const ORDER = [
 ];
 
 export const PARTS: PartDef[] = Object.values(files)
-  .flatMap(f => f.default)
+  .flatMap(file => file.default)
   .sort(
-    (def, part) =>
-      ORDER.indexOf(def.category) - ORDER.indexOf(part.category) ||
-      Number(!!def.comingIn) - Number(!!part.comingIn) ||
-      (def.order ?? 0) - (part.order ?? 0),
+    (a, b) =>
+      ORDER.indexOf(a.category) - ORDER.indexOf(b.category) ||
+      Number(!!a.comingIn) - Number(!!b.comingIn) ||
+      (a.order ?? 0) - (b.order ?? 0),
   );
 
 const byId = new Map(PARTS.map(def => [def.id, def]));

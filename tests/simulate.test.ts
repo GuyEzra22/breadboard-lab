@@ -203,8 +203,11 @@ describe('examples', () => {
     expect(titles(r.circuit.items)).toEqual([]);
   });
   it('bright and dim is really in that order', () => {
-    const s = run(EXAMPLES[1]!.items);
-    const light = [0, 1, 2].map(i => s.readings.get(`led${i}`)!.light!);
+    const { items } = EXAMPLES[1]!;
+    const { readings } = run(items);
+    const light = items
+      .filter(item => item.part === 'led-red')
+      .map(item => readings.get(item.id)!.light!);
     expect(light[0]).toBeGreaterThan(light[1]! * 1.5);
     expect(light[1]).toBeGreaterThan(light[2]! * 1.5);
     expect(light[2]).toBeGreaterThan(0);

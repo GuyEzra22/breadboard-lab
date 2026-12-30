@@ -1,6 +1,7 @@
 // A 9V battery with a clip cable. The origin is the mouth of the socket it's plugged into.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { BLACK_WIRE, RED_WIRE } from '../../parts/wire-colors';
 import { add, cyl, decal, mat, metal, tube, V } from '../build';
 import type { Shape } from '../shape';
 
@@ -43,8 +44,8 @@ const shape: Shape = group => {
     ctx.fillText('9V', 0, 0.2);
   });
   plug(group);
-  tube(group, cable(1), 0.3, mat('#17191b', { roughness: 0.45 }));
-  tube(group, cable(-1), 0.3, mat('#d92b2b', { roughness: 0.45 }));
+  tube(group, cable(1), 0.3, mat(BLACK_WIRE, { roughness: 0.45 }));
+  tube(group, cable(-1), 0.3, mat(RED_WIRE, { roughness: 0.45 }));
 };
 export default shape;
 /** Out through the red cable, back through the black one. */

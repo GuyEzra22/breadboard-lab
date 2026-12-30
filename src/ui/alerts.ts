@@ -1,51 +1,61 @@
 // Warnings in plain words. Clicking one selects the part it is about.
+import type { Warning } from '../sim/model';
 import type { App } from './app';
 import { $, el } from './dom';
 
+const MAX_SHOWN = 3;
+/** Only the first ones show their full text. */
+const MAX_WITH_TEXT = 2;
+
+const UNSOLVED: Warning = {
+  id: 'unsolved',
+  level: 'watch',
+  title: 'The app can’t work out this circuit',
+  text: 'The simulation didn’t find a stable answer, so it shows no numbers. Undo the last change and try again.',
+  items: [],
+};
+
 export function alerts(app: App) {
   const box = $('alerts');
-  let shown = '';
-  app.onChange(() => {
-    const list = app.sim.ok
-      ? app.sim.warnings
-      : [
-          {
-            id: 'unsolved',
-            level: 'watch' as const,
-            title: 'The app can’t work out this circuit',
-            text: 'The simulation didn’t find a stable answer, so it shows no numbers. Undo the last change and try again.',
-            items: [],
-          },
-        ];
-    const key = JSON.stringify(list.map(warning => [warning.id, warning.text]));
-    if (key === shown) return;
-    const worse = list.some(
-      warning => warning.level === 'danger' && !shown.includes(JSON.stringify(warning.id)),
-    );
-    if (worse && shown) app.sound.play('no');
-    shown = key;
-    box.hidden = !list.length;
-    const cards = list.slice(0, 3).map((warning, i) =>
-      el(
-        'button',
-        {
-          className: `alert${warning.level === 'danger' ? ' hot' : ''}`,
-          onclick: () => {
-            const id = warning.items[0];
-            if (id) app.select({ type: 'item', id });
-          },
+  let shown: Warning[] | null = null;
+
+  function card(warning: Warning, index: number) {
+    const isDanger = warning.level === 'danger';
+    return el(
+      'button',
+      {
+        className: isDanger ? 'alert hot' : 'alert',
+        onclick: () => {
+          const [id] = warning.items;
+          if (id) app.select({ type: 'item', id });
         },
-        el('strong', { textContent: warning.title }),
-        ...(i < 2 ? [el('span', { textContent: warning.text })] : []),
-      ),
+      },
+      el('strong', { textContent: warning.title }),
+      ...(index < MAX_WITH_TEXT ? [el('span', { textContent: warning.text })] : []),
     );
-    if (list.length > 3)
+  }
+
+  app.onChange(() => {
+    const warnings = app.sim.ok ? app.sim.warnings : [UNSOLVED];
+    if (shown && textOf(warnings) === textOf(shown)) return;
+
+    const isNewDanger = ({ id, level }: Warning) =>
+      level === 'danger' && !shown?.some(old => old.id === id);
+    if (shown && warnings.some(isNewDanger)) app.sound.play('no');
+    shown = warnings;
+
+    const cards = warnings.slice(0, MAX_SHOWN).map(card);
+    const more = warnings.length - MAX_SHOWN;
+    if (more > 0)
       cards.push(
         el('button', {
           className: 'alert more',
-          textContent: `And ${list.length - 3} more. Fix these first.`,
+          textContent: `And ${more} more. Fix these first.`,
         }),
       );
+    box.hidden = !warnings.length;
     box.replaceChildren(...cards);
   });
 }
+
+const textOf = (warnings: Warning[]) => JSON.stringify(warnings.map(({ id, text }) => [id, text]));

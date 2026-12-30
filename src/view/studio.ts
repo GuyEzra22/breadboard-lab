@@ -6,90 +6,72 @@ import type { PartDef, Props } from '../parts/types';
 import { dispose, V } from './build';
 import { buildPart } from './shape';
 
-const random = (seed: number) => () => {
-  seed = (seed * 1664525 + 1013904223) >>> 0;
-  return seed / 2 ** 32;
-};
-const bounds = (object: THREE.Object3D) => new THREE.Box3().setFromObject(object);
+interface Size {
+  width: number;
+  height: number;
+}
+
+/** How far the camera stands from a pile, by how much room its parts take. */
+const PILE_DISTANCE = { rigid: 5.9, wire: 3.7, bendy: 4.15, plug: 4.15 };
+const SINGLE_DISTANCE = 3.6;
+/** In radians. Each part lies this far around the pile from the one before, so they never line up. */
+const GOLDEN_ANGLE = 2.4;
 
 export class Studio {
-  private R = new THREE.WebGLRenderer({
+  private renderer = new THREE.WebGLRenderer({
     antialias: true,
     alpha: true,
     preserveDrawingBuffer: true,
   });
   private scene = new THREE.Scene();
-  private cam = new THREE.PerspectiveCamera(24, 1, 0.1, 300);
-  private model: {
-    def: PartDef;
-    props: Props;
-    group: THREE.Group;
-    size: number;
-    middle: THREE.Vector3;
-  } | null = null;
+  private camera = new THREE.PerspectiveCamera(24, 1, 0.1, 300);
+  /** The part shown up close. Kept between frames while the person turns it. */
+  private model: { def: PartDef; props: Props; group: THREE.Group } | null = null;
 
   constructor() {
-    this.R.toneMapping = THREE.NeutralToneMapping;
-    const pm = new THREE.PMREMGenerator(this.R);
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
-    pm.dispose();
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    const environment = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = environment.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.55;
+    environment.dispose();
     const sun = new THREE.DirectionalLight('#fff6ea', 2.2);
     sun.position.set(-4, 9, 5);
     this.scene.add(sun);
   }
-  private shoot(w: number, h: number, canvas: HTMLCanvasElement) {
-    this.R.setSize(w, h, false);
-    this.cam.aspect = w / h;
-    this.cam.updateProjectionMatrix();
-    this.R.render(this.scene, this.cam);
-    if (canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
-    }
-    const ctx = canvas.getContext('2d')!;
-    ctx.clearRect(0, 0, w, h);
-    ctx.drawImage(this.R.domElement, 0, 0);
-  }
 
   /** A pile of `count` parts, the way they would lie in a bin. */
-  pile(def: PartDef, count: number, canvas: HTMLCanvasElement, w: number, h: number) {
+  pile(def: PartDef, count: number, canvas: HTMLCanvasElement, size: Size) {
     if (this.model) this.model.group.visible = false;
+    const part = lyingPart(def);
+    const partSize = boundsOf(part).getSize(V(0, 0, 0));
+    const reach = Math.max(partSize.x, partSize.z);
+    const isSingle = count === 1;
+
     const pile = new THREE.Group();
-    const one = buildPart(def, defaultOffsets(def), 0, def.props ?? {});
-    const rnd = random(def.id.length * 977 + 13);
-    const inner = new THREE.Group();
-    inner.add(one);
-    const box = bounds(one);
-    const point = box.getSize(V(0, 0, 0));
-    if (def.legs === 'wire' || point.y > point.x) inner.rotation.x = Math.PI / 2; // lay tall things on their side
-    const b = bounds(inner);
-    const mid = b.getCenter(V(0, 0, 0));
-    const size = b.getSize(V(0, 0, 0));
-    inner.position.set(-mid.x, -b.min.y, -mid.z);
-    const reach = Math.max(size.x, size.z);
-    const shown = Math.min(count, 16);
-    for (let i = 0; i < shown; i++) {
-      const group = new THREE.Group();
-      group.add(inner.clone());
-      const ring = shown === 1 ? 0 : Math.sqrt((i + 0.4) / shown);
-      const a = i * 2.4 + rnd();
-      group.position.set(
-        Math.cos(a) * ring * reach * 0.62,
-        (1 - ring) * size.y * Math.min(1.8, shown / 7),
-        Math.sin(a) * ring * reach * 0.36,
-      );
-      group.rotation.set((rnd() - 0.5) * 0.3, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.3);
-      if (shown === 1) group.rotation.set(0, 0.5, 0);
-      pile.add(group);
+    const random = randomFrom(def.id.length * 977 + 13);
+    for (let i = 0; i < count; i++) {
+      const copy = new THREE.Group();
+      copy.add(part.clone());
+      if (isSingle) copy.rotation.y = 0.5;
+      else {
+        const outward = Math.sqrt((i + 0.4) / count);
+        const angle = i * GOLDEN_ANGLE + random();
+        copy.position.set(
+          Math.cos(angle) * outward * reach * 0.62,
+          (1 - outward) * partSize.y * Math.min(1.8, count / 7),
+          Math.sin(angle) * outward * reach * 0.36,
+        );
+        copy.rotation.set((random() - 0.5) * 0.3, random() * Math.PI * 2, (random() - 0.5) * 0.3);
+      }
+      pile.add(copy);
     }
     this.scene.add(pile);
-    const d =
-      reach * (shown === 1 ? 3.6 : def.legs === 'rigid' ? 5.9 : def.legs === 'wire' ? 3.7 : 4.15);
-    this.cam.position.set(0, d * 0.86, d * 0.62);
-    this.cam.lookAt(0, size.y * (shown > 1 ? 0.75 : 0.3), 0);
-    this.shoot(w, h, canvas);
-    dispose(one);
+
+    const distance = reach * (isSingle ? SINGLE_DISTANCE : PILE_DISTANCE[def.legs]);
+    this.camera.position.set(0, distance * 0.86, distance * 0.62);
+    this.camera.lookAt(0, partSize.y * (isSingle ? 0.3 : 0.75), 0);
+    this.photograph(canvas, size);
+    dispose(part);
     pile.removeFromParent();
   }
 
@@ -98,42 +80,69 @@ export class Studio {
     def: PartDef,
     props: Props,
     canvas: HTMLCanvasElement,
-    w: number,
-    h: number,
-    yaw: number,
-    tilt: number,
+    size: Size,
+    { yaw, tilt }: { yaw: number; tilt: number },
   ): { x: number; y: number }[] {
-    if (!this.model || this.model.def !== def || this.model.props !== props) {
-      if (this.model) dispose(this.model.group);
-      const group = new THREE.Group();
-      group.add(buildPart(def, defaultOffsets(def), 0, props));
-      const box = bounds(group);
-      const size = box.getSize(V(0, 0, 0));
-      this.scene.add(group);
-      this.model = {
-        def,
-        props,
-        group,
-        size: Math.max(size.x * 1.05, size.y * 1.45, size.z * 1.05),
-        middle: box.getCenter(V(0, 0, 0)),
-      };
-    }
-    const m = this.model;
-    const d = m.size * 2.35;
-    m.group.visible = true;
-    this.cam.position
-      .set(
-        Math.sin(yaw) * Math.cos(tilt) * d,
-        Math.sin(tilt) * d,
-        Math.cos(yaw) * Math.cos(tilt) * d,
-      )
-      .add(m.middle);
-    this.cam.lookAt(m.middle);
-    this.shoot(w, h, canvas);
-    const base = bounds(m.group).min.y;
-    return def.pins.map(pin => {
-      const point = V(pin.at[0], base, pin.at[1]).project(this.cam);
+    const model = this.modelOf(def, props);
+    model.visible = true;
+    const bounds = boundsOf(model);
+    const modelSize = bounds.getSize(V(0, 0, 0));
+    const middle = bounds.getCenter(V(0, 0, 0));
+    const distance = Math.max(modelSize.x * 1.05, modelSize.y * 1.45, modelSize.z * 1.05) * 2.35;
+    this.camera.position
+      .set(Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt))
+      .multiplyScalar(distance)
+      .add(middle);
+    this.camera.lookAt(middle);
+    this.photograph(canvas, size);
+
+    return def.pins.map(({ at: [x, z] }) => {
+      const point = V(x, bounds.min.y, z).project(this.camera);
       return { x: (point.x + 1) / 2, y: (1 - point.y) / 2 };
     });
   }
+
+  private modelOf(def: PartDef, props: Props): THREE.Group {
+    if (this.model?.def === def && this.model.props === props) return this.model.group;
+    if (this.model) dispose(this.model.group);
+    const group = buildPart(def, defaultOffsets(def), 0, props);
+    this.scene.add(group);
+    this.model = { def, props, group };
+    return group;
+  }
+
+  private photograph(canvas: HTMLCanvasElement, { width, height }: Size) {
+    this.renderer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.render(this.scene, this.camera);
+    // Setting a canvas's size also clears it.
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
+  }
+}
+
+const boundsOf = (object: THREE.Object3D) => new THREE.Box3().setFromObject(object);
+
+/** One part resting on the ground around (0, 0). Tall parts and wires lie on their side. */
+function lyingPart(def: PartDef): THREE.Group {
+  const group = new THREE.Group();
+  const part = buildPart(def, defaultOffsets(def), 0, def.props ?? {});
+  group.add(part);
+  const size = boundsOf(part).getSize(V(0, 0, 0));
+  if (def.legs === 'wire' || size.y > size.x) group.rotation.x = Math.PI / 2;
+  const bounds = boundsOf(group);
+  const middle = bounds.getCenter(V(0, 0, 0));
+  group.position.set(-middle.x, -bounds.min.y, -middle.z);
+  return group;
+}
+
+/** Random numbers that are the same every time, so a pile doesn't change shape when it's drawn again. */
+function randomFrom(seed: number) {
+  let state = seed;
+  return () => {
+    state = (state * 1664525 + 1013904223) >>> 0;
+    return state / 2 ** 32;
+  };
 }

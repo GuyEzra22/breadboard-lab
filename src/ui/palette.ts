@@ -1,97 +1,100 @@
 // Ctrl+K: type a few letters to place a part, run a command or open a circuit.
-import { $, el } from './dom';
+import { $, closeOnBackdrop, el } from './dom';
 
 export interface Command {
   name: string;
   kind: string;
+  /** Extra words that should find it. */
   words?: string;
   run(): void;
 }
 
-export function palette(commands: () => Command[]) {
+const MAX_RESULTS = 40;
+
+/** Returns a function that opens the search window. */
+export function palette(getCommands: () => Command[]) {
   const box = $<HTMLDialogElement>('palette');
   const input = el('input', { placeholder: 'Type a part, a command or a circuit' });
-  const element = el('ul');
+  const list = el('ul');
   input.setAttribute('aria-label', 'Find anything');
-  element.setAttribute('role', 'listbox');
-  box.append(input, element);
-  let all: Command[] = [];
-  let shown: Command[] = [];
-  let at = 0;
+  list.setAttribute('role', 'listbox');
+  box.append(input, list);
+  closeOnBackdrop(box);
 
-  function draw() {
-    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-    shown = all
-      .map(command => ({
-        c: command,
-        n: command.name.toLowerCase(),
-        t: `${command.name} ${command.kind} ${command.words ?? ''}`.toLowerCase(),
-      }))
-      .filter(x => words.every(w => x.t.includes(w)))
-      .sort(
-        (a, b) =>
-          Number(words.every(w => b.n.includes(w))) - Number(words.every(w => a.n.includes(w))),
-      )
-      .map(x => x.c)
-      .slice(0, 40);
-    at = Math.min(at, Math.max(0, shown.length - 1));
-    element.replaceChildren(
-      ...shown.map((command, i) => {
-        const li = el(
-          'li',
-          {
-            onclick: () => run(command),
-            onpointermove: () => {
-              if (at !== i) {
-                at = i;
-                mark();
-              }
-            },
-          },
-          el('span', { textContent: command.name }),
-          el('span', { textContent: command.kind }),
-        );
-        li.setAttribute('role', 'option');
-        return li;
-      }),
-    );
-    if (!shown.length)
-      element.append(el('li', { textContent: 'Nothing matches. Try a shorter word.' }));
-    mark();
-  }
-  function mark() {
-    [...element.children].forEach((li, i) =>
-      li.setAttribute('aria-selected', String(i === at && !!shown.length)),
-    );
-  }
+  let commands: Command[] = [];
+  let results: Command[] = [];
+  let current = 0;
+
   function run(command: Command) {
     box.close();
     command.run();
   }
-  input.oninput = () => {
-    at = 0;
-    draw();
-  };
+
+  function draw() {
+    results = search(commands, input.value);
+    current = 0;
+    list.replaceChildren(...results.map(resultLine));
+    if (!results.length)
+      list.append(el('li', { textContent: 'Nothing matches. Try a shorter word.' }));
+    markCurrent();
+  }
+
+  function resultLine(command: Command, index: number) {
+    const line = el(
+      'li',
+      {
+        onclick: () => run(command),
+        onpointermove: () => {
+          if (current === index) return;
+          current = index;
+          markCurrent();
+        },
+      },
+      el('span', { textContent: command.name }),
+      el('span', { textContent: command.kind }),
+    );
+    line.setAttribute('role', 'option');
+    return line;
+  }
+
+  function markCurrent() {
+    [...list.children].forEach((line, i) =>
+      line.setAttribute('aria-selected', String(i === current && results.length > 0)),
+    );
+  }
+
+  function step(by: number) {
+    if (!results.length) return;
+    current = (current + by + results.length) % results.length;
+    markCurrent();
+    list.children[current]!.scrollIntoView({ block: 'nearest' });
+  }
+
+  input.oninput = draw;
   input.onkeydown = event => {
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault();
-      if (!shown.length) return;
-      at = (at + (event.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
-      mark();
-      element.children[at]!.scrollIntoView({ block: 'nearest' });
-    } else if (event.key === 'Enter' && shown[at]) {
-      event.preventDefault();
-      run(shown[at]!);
-    }
+    const chosen = results[current];
+    if (event.key === 'ArrowDown') step(1);
+    else if (event.key === 'ArrowUp') step(-1);
+    else if (event.key === 'Enter' && chosen) run(chosen);
+    else return;
+    event.preventDefault();
   };
-  box.onclick = event => {
-    if (event.target === box) box.close();
-  };
+
   return () => {
-    all = commands();
+    commands = getCommands();
     input.value = '';
-    at = 0;
     box.showModal();
     draw();
   };
+}
+
+/** Commands that have every typed word. A match in the name comes before one in the other words. */
+function search(commands: Command[], text: string): Command[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = (value: string) => words.every(word => value.toLowerCase().includes(word));
+  const byName = commands.filter(command => matches(command.name));
+  const byOtherWords = commands.filter(
+    ({ name, kind, words: extra = '' }) => !matches(name) && matches(`${name} ${kind} ${extra}`),
+  );
+  return [...byName, ...byOtherWords].slice(0, MAX_RESULTS);
 }
