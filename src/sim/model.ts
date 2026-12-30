@@ -30,6 +30,8 @@ export interface Reading {
   volts: number | null;
   /** 0 = dark, 1 = normal brightness. Only for parts that light up. */
   light?: number;
+  /** The color of that light, for parts that can change it. */
+  color?: string;
   /** What it's doing, in simple words. */
   text?: string;
 }
@@ -75,6 +77,13 @@ export function voltsAcross(part: PartInput, answers: Answers, from: string, to:
 
 export function voltsText(volts: number): string {
   return `${(Math.abs(volts) < 0.005 ? 0 : volts).toFixed(2)}V`;
+}
+/** Rounded, because parts like sensors are never exact. */
+export function ohmsText(ohms: number): string {
+  const rounded = Number(ohms.toPrecision(2));
+  if (rounded >= 1e6) return `${rounded / 1e6}M ohm`;
+  if (rounded >= 1e3) return `${rounded / 1e3}K ohm`;
+  return `${rounded} ohm`;
 }
 export function ampsText(amps: number): string {
   if (Math.abs(amps) >= 1) return `${amps.toFixed(2)} A`;

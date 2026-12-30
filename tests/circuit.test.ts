@@ -73,6 +73,19 @@ describe('turning parts', () => {
 });
 
 describe('undo and redo', () => {
+  it('takes back a whole slider drag at once', () => {
+    const part = { id: 'p', part: 'thermistor', holes: ['c15', 'c17'], rot: 0 };
+    const at = (celsius: number) => ({ ...part, props: { celsius } });
+    const editor = new Editor({ id: 'x', name: 'n', items: [at(25)] });
+    editor.replace(at(30));
+    editor.adjust(at(35));
+    editor.adjust(at(40));
+    expect(editor.items).toEqual([at(40)]);
+    editor.undo();
+    expect(editor.items).toEqual([at(25)]);
+    editor.redo();
+    expect(editor.items).toEqual([at(40)]);
+  });
   it('steps back and forward, and forgets redo after a new change', () => {
     const e = new Editor({ id: 'x', name: 'n', items: [] });
     e.add(button);

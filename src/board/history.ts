@@ -40,6 +40,12 @@ export class Editor {
   replace(item: Item) {
     this.setItems(this.items.map(other => (other.id === item.id ? item : other)));
   }
+  /** Changes an item as part of the last step, so a whole slider drag is undone at once. */
+  adjust(item: Item) {
+    const items = this.items.map(other => (other.id === item.id ? item : other));
+    this.circuit = { ...this.circuit, items };
+    this.emit();
+  }
   remove(id: string) {
     this.setItems(without(this.items, id));
   }

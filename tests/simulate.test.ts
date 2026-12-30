@@ -189,6 +189,84 @@ describe('diode', () => {
   });
 });
 
+describe('parts with a slider', () => {
+  /** Two parts in line from + to −. They meet in column 20. */
+  const divider = (part: string, legs: string[], props: Item['props'], resistor: string) => [
+    module(),
+    battery,
+    I('plus', 'jumper-wires', ['F+11', 'a15']),
+    I('part', part, legs, props),
+    I('resistor', resistor, ['c20', 'c26']),
+    I('minus', 'jumper-wires', ['a26', 'F-24']),
+  ];
+
+  it('potentiometer: the middle leg moves from one end to the other', () => {
+    const middleVolts = (turned: number) => {
+      const items = [
+        module(),
+        battery,
+        I('plus', 'jumper-wires', ['F+11', 'a17']),
+        I('minus', 'jumper-wires', ['a15', 'F-11']),
+        I('part', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned }),
+      ];
+      return run(items).volts('a16')!;
+    };
+    expect(middleVolts(0)).toBeCloseTo(0, 1);
+    expect(middleVolts(25)).toBeCloseTo(1.25, 1);
+    expect(middleVolts(100)).toBeCloseTo(5, 1);
+  });
+  it('potentiometer: warns when nothing else limits the current', () => {
+    const items = [
+      module(),
+      battery,
+      I('part', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned: 0 }),
+      I('plus', 'jumper-wires', ['F+11', 'a15']),
+      I('minus', 'jumper-wires', ['a16', 'F-11']),
+    ];
+    expect(titles(items)).toEqual(['Too much current for the potentiometer']);
+  });
+  it('thermistor: 10K at 25°C, and about 3.6K at 50°C', () => {
+    const volts = (celsius: number) =>
+      run(divider('thermistor', ['c15', 'd20'], { celsius }, 'resistor-10000')).volts('a20')!;
+    expect(volts(25)).toBeCloseTo(2.5, 1);
+    expect(volts(50)).toBeCloseTo((5 * 10) / 13.6, 1);
+  });
+  it('photoresistor: 15K at 10 lux, and almost nothing gets through in the dark', () => {
+    const volts = (light: number) =>
+      run(divider('photoresistor', ['c15', 'd20'], { light }, 'resistor-10000')).volts('a20')!;
+    expect(volts(1)).toBeCloseTo((5 * 10) / 25, 1);
+    expect(volts(-2)).toBeLessThan(0.1);
+  });
+  it('drop a saved value outside the range', () => {
+    const part = I('part', 'thermistor', ['c15', 'c17'], { celsius: 9999 });
+    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items: [part] }), partDef);
+    expect(circuit.items[0]!.props).toEqual({ celsius: 25 });
+  });
+});
+
+describe('RGB LED', () => {
+  const items = EXAMPLES.find(({ name }) => name === 'Mix colors')!.items;
+  const reading = (list: Item[]) => run(list).readings.get('led')!;
+  const withShared = (shared: string) =>
+    items.map(i => (i.id === 'led' ? { ...i, props: { shared } } : i));
+
+  it('mixes the colors that are on', () => {
+    expect(reading(items).text).toBe('Lit: red + green + blue.');
+    const redOnly = without(without(items, 'wire-green'), 'wire-blue');
+    expect(reading(redOnly).text).toBe('Lit: red.');
+    expect(reading(redOnly).color).toBe('rgb(255, 0, 0)');
+  });
+  it('has the right current for each color', () => {
+    // 5V minus the LED's own volts, over 220 ohm.
+    expect(Math.abs(mA(items, 'resistor-red'))).toBeCloseTo(13.9, 0);
+    expect(Math.abs(mA(items, 'resistor-green'))).toBeCloseTo(8.7, 0);
+  });
+  it('stays dark and says why when it is the other kind', () => {
+    expect(reading(withShared('+')).light).toBe(0);
+    expect(titles(withShared('+'))).toEqual(['This RGB LED is backwards']);
+  });
+});
+
 describe('plugs, pins and headers', () => {
   it('the plug only goes into a free power socket', () => {
     const def = partDef('battery-9v')!;

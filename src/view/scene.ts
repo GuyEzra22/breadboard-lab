@@ -144,14 +144,14 @@ export class SceneView {
   }
 
   private glowOf(part: DrawnPart, sim: Simulation): Glow | null {
-    const strength = sim.readings.get(part.item.id)?.light;
+    const { light: strength, color } = sim.readings.get(part.item.id) ?? {};
     const lens = part.group.getObjectByName('lens');
     if (!strength || !(lens instanceof THREE.Mesh) || this.parts.isHidden(part.item.id))
       return null;
     // Where the part will rest, even while it is still dropping in.
     const at = lens.getWorldPosition(V(0, 0, 0));
     at.y += 2 + this.parts.restingHeight(part) - part.group.position.y;
-    return { at, color: `#${lens.material.color.getHexString()}`, strength };
+    return { at, color: color ?? `#${lens.material.color.getHexString()}`, strength };
   }
 
   private pathOf(flow: Flow): FlowPath | null {

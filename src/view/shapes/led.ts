@@ -3,20 +3,23 @@ import { add, box, metal, tube, V } from '../build';
 import type { LiveState, Shape, ShapeInput } from '../shape';
 
 /** Height of the rim. The legs reach up to it from the board. */
-const BASE = 1.9;
+export const BASE = 1.9;
 
-const shape: Shape = (group, { length, options }) => {
-  const middle = length / 2;
-  const wire = metal();
-  const lens = new THREE.MeshPhysicalMaterial({
-    color: options.lens as string,
+export function lensMaterial(color: string) {
+  const material = new THREE.MeshPhysicalMaterial({
+    color,
     transparent: true,
     opacity: 0.74,
     roughness: 0.08,
     clearcoat: 1,
     clearcoatRoughness: 0.05,
   });
-  lens.userData.own = true;
+  material.userData.own = true;
+  return material;
+}
+
+/** The plastic around the light. */
+export function housing(group: THREE.Group, middle: number, lens: THREE.Material) {
   // The rim, with its flat side next to the short (−) leg.
   const rim = new THREE.Shape();
   rim.absarc(0, 0, 1.13, 0.45, Math.PI * 2 - 0.45, false);
@@ -45,6 +48,12 @@ const shape: Shape = (group, { length, options }) => {
     );
   }
   add(group, new THREE.LatheGeometry(outline, 48), lens, middle, BASE, 0).name = 'lens';
+}
+
+const shape: Shape = (group, { length, options }) => {
+  const middle = length / 2;
+  const wire = metal();
+  housing(group, middle, lensMaterial(options.lens as string));
   tube(
     group,
     [V(0, -1.2, 0), V(0, 0.2, 0), V(middle - 0.5, BASE - 0.5, 0), V(middle - 0.5, BASE + 0.6, 0)],

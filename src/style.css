@@ -381,6 +381,16 @@ button.plain {
 .choice .row {
   gap: 6px;
 }
+.choice input {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+}
+.choice output {
+  color: var(--soft);
+}
 .choice button {
   min-height: 34px;
   font-size: 14.5px;

@@ -2,10 +2,11 @@
 import type { Item } from '../board/circuit';
 import { locName } from '../board/locate';
 import { partDef } from '../parts';
-import type { PartDef } from '../parts/types';
+import type { ChoiceOption, PartDef, SliderOption } from '../parts/types';
 import { ampsText, voltsText } from '../sim/model';
 import { whyDark } from '../sim/why-dark';
 import type { App } from './app';
+import { settingSlider } from './slider';
 import { el, paragraph, row, titled, toast } from './dom';
 import type { Interaction } from './interaction';
 import { turntable } from './turntable';
@@ -30,10 +31,11 @@ export function partPanel(app: App, act: Interaction, def: PartDef, item?: Item)
   const model = turntable(app.studio, def, item?.props ?? def.props ?? {});
   requestAnimationFrame(model.draw);
   const now = item && def.sim && def.sim.model !== 'header' ? readings(app, def, item) : null;
+  const settings = item ? (def.options ?? []).map(option => setting(app, def, item, option)) : [];
   const elements = [
     title,
     ...(now ? [now.box] : []),
-    ...(item ? options(app, def, item) : []),
+    ...settings.map(({ box }) => box),
     model.box,
     ...(item ? [] : [placeButton(act, def)]),
     el('p', { textContent: def.info.what }),
@@ -48,7 +50,11 @@ export function partPanel(app: App, act: Interaction, def: PartDef, item?: Item)
   if (!def.sim)
     elements.push(note('Not simulated. You can build with it, but it does nothing here.'));
   if (!item) elements.push(quantityField(app, def));
-  return { elements, update: now?.update };
+  const update = () => {
+    now?.update();
+    for (const { update } of settings) update?.();
+  };
+  return { elements, update };
 }
 
 const note = (text: string) => el('p', { className: 'note', textContent: text });
@@ -105,19 +111,27 @@ function explanation(app: App, def: PartDef, item: Item): string {
   return sentences.filter(Boolean).join(' ');
 }
 
-function options(app: App, def: PartDef, item: Item): HTMLElement[] {
-  return (def.options ?? []).map(({ prop, label, choices }) => {
-    const current = item.props[prop] ?? def.props?.[prop];
-    const buttons = choices.map(choice => {
-      const button = el('button', {
-        textContent: choice.label,
-        onclick: () => app.setProp(item.id, prop, choice.value),
-      });
-      button.setAttribute('aria-pressed', String(choice.value === current));
-      return button;
+function setting(
+  app: App,
+  def: PartDef,
+  item: Item,
+  option: ChoiceOption | SliderOption,
+): { box: HTMLElement; update?(): void } {
+  if ('slider' in option) return settingSlider(app, def, item.id, option);
+  return { box: choiceButtons(app, def, item, option) };
+}
+
+function choiceButtons(app: App, def: PartDef, item: Item, { prop, label, choices }: ChoiceOption) {
+  const current = item.props[prop] ?? def.props?.[prop];
+  const buttons = choices.map(choice => {
+    const button = el('button', {
+      textContent: choice.label,
+      onclick: () => app.setProp(item.id, prop, choice.value),
     });
-    return el('div', { className: 'choice' }, el('h3', { textContent: label }), row(...buttons));
+    button.setAttribute('aria-pressed', String(choice.value === current));
+    return button;
   });
+  return el('div', { className: 'choice' }, el('h3', { textContent: label }), row(...buttons));
 }
 
 function legList(

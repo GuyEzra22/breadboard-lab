@@ -6,6 +6,8 @@ export type Props = Record<string, string | number | boolean>;
 export interface PinDef {
   id: string;
   name: string;
+  /** Used on the close-up picture when the legs are too close for full names. */
+  short?: string;
   /** What this leg is for, in simple words. */
   info: string;
   polarity?: '+' | '-';
@@ -26,10 +28,19 @@ export interface PostDef {
 }
 
 /** A setting the person can change on a placed part. */
-export interface OptionDef {
+export type OptionDef = ChoiceOption | SliderOption;
+
+export interface ChoiceOption {
   prop: string;
   label: string;
   choices: { value: string | number | boolean; label: string }[];
+}
+export interface SliderOption {
+  prop: string;
+  label: string;
+  slider: { min: number; max: number; step: number };
+  /** The value in words, like "25°C". */
+  text(value: number): string;
 }
 
 export type Category =
