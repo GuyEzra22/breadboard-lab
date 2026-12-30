@@ -12,6 +12,7 @@ import {
 } from '../src/board/placement';
 import { partDef } from '../src/parts';
 import { simulate } from '../src/sim/simulate';
+import { diodeCurrent } from '../src/sim/solver';
 import { whyDark } from '../src/sim/why-dark';
 
 const example = EXAMPLES[0]!.items;
@@ -157,6 +158,35 @@ describe('warnings', () => {
     expect(
       titles([module({ on: false }), battery, I('bad', 'jumper-wires', ['F+20', 'F-20'])]),
     ).toEqual([]));
+});
+
+describe('diode', () => {
+  /** The reference circuit, with a diode in place of the black wire. */
+  const withDiode = (...holes: string[]) =>
+    example.map(i => (i.id === 'black' ? I('diode', 'diode', holes) : i));
+
+  it('lets current through and uses up about 0.6V', () => {
+    const items = withDiode('a24', 'F-20');
+    const diode = run(items, held).readings.get('diode')!;
+    expect(diode.volts).toBeCloseTo(0.62, 2);
+    expect(diode.amps).toBeCloseTo(run(items, held).readings.get('led')!.amps, 6);
+    expect(mA(items, 'led', held)).toBeCloseTo(10.9, 0);
+    expect(titles(items, held)).toEqual([]);
+  });
+  it('blocks the other way round', () => {
+    const { readings } = run(withDiode('F-20', 'a24'), held);
+    expect(readings.get('led')!.light).toBe(0);
+    expect(readings.get('diode')!.text).toMatch(/^Blocking/);
+  });
+  it('warns when nothing limits the current', () => {
+    const items = [module(), battery, I('diode', 'diode', ['F+20', 'F-20'])];
+    expect(titles(items)).toContain('Too much current for this diode');
+  });
+  it('matches the datasheet graph', () => {
+    const diode = { volts: 0.62, amps: 0.01, series: 0.04 };
+    expect(diodeCurrent(0.74, diode).amps).toBeCloseTo(0.1, 1);
+    expect(diodeCurrent(0.9, diode).amps).toBeCloseTo(1, 0);
+  });
 });
 
 describe('plugs, pins and headers', () => {

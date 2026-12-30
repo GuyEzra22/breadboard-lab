@@ -54,6 +54,14 @@ _Avoid_: location, position (a position is a point in space)
 **Join**:
 Two legs or posts of one part that are the same metal inside it.
 
+**Setting**:
+Something you can change on an item after placing it, like the kind of LED or how far a screw is turned.
+_Avoid_: option, property
+
+**Surroundings**:
+The light or temperature around one sensor. Each sensor has its own, and nothing else on the board changes it.
+_Avoid_: environment, room, ambient
+
 **Loose**:
 An item with every leg in a hole, so it can be moved or turned as a whole.
 
