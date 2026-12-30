@@ -57,6 +57,30 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    name: 'Dim an LED',
+    about: 'Click the blue potentiometer and move its slider. The LED gets brighter or dimmer.',
+    items: [
+      ...power,
+      item('red', 'jumper-wires', ['F+11', 'a17'], RED),
+      item('potentiometer', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned: 80 }),
+      item('resistor', 'resistor-220', ['e16', 'e22']),
+      item('led', 'led-red', ['d22', 'd23'], { volts: 2 }),
+      item('black', 'jumper-wires', ['a23', 'F-19'], BLACK),
+    ],
+  },
+  {
+    name: 'Light sensor',
+    about: 'Click the photoresistor and make it darker. The LED fades out.',
+    items: [
+      ...power,
+      item('red', 'jumper-wires', ['F+11', 'a15'], RED),
+      item('sensor', 'photoresistor', ['b15', 'b17'], { light: 3 }),
+      item('resistor', 'resistor-220', ['c17', 'c23']),
+      item('led', 'led-red', ['d23', 'd24'], { volts: 2 }),
+      item('black', 'jumper-wires', ['a24', 'F-19'], BLACK),
+    ],
+  },
+  {
     name: 'Mix colors',
     about: 'All three colors of the RGB LED are on. Delete a red wire to change the mix.',
     items: [
