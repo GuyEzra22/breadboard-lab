@@ -1,4 +1,5 @@
 import type { PartDef } from '../types';
+
 export default {
   id: 'battery-9v',
   name: '9V battery with cable',

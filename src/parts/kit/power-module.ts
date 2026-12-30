@@ -1,14 +1,41 @@
-import type { PartDef, PinDef } from '../types';
-const leg = (id: string, x: number, z: number): PinDef => ({
-  id,
-  at: [x, z],
-  name: `${id[0] === 'F' ? 'Front' : 'Back'} ${id[1] === '+' ? '+' : '−'} leg ${id[2]}`,
-  polarity: id[1] as '+' | '-',
-  info:
-    id[1] === '+'
-      ? 'Gives the voltage you picked with the yellow jumper on this side.'
-      : 'The − side. All the − legs are joined.',
-});
+import type { PartDef, PinDef, PostDef, Props } from '../types';
+
+/** Ids are the rail and a number: "F+1" is the first leg in the front + rail. */
+function leg(id: string, x: number, z: number): PinDef {
+  const side = id.startsWith('F') ? 'Front' : 'Back';
+  const number = id[2];
+  return id[1] === '+'
+    ? {
+        id,
+        at: [x, z],
+        name: `${side} + leg ${number}`,
+        polarity: '+',
+        info: 'Gives the voltage you picked with the yellow jumper on this side.',
+      }
+    : {
+        id,
+        at: [x, z],
+        name: `${side} − leg ${number}`,
+        polarity: '-',
+        info: 'The − side. All the − legs are joined.',
+      };
+}
+
+/** A row of four metal pins in the middle of the module: two with voltage, two GND. */
+const pinRow = (ids: string[], voltage: string, x: number): PostDef[] =>
+  ids.map((id, i) => ({
+    id,
+    name: id.startsWith('G') ? 'GND pin (−)' : `${voltage} pin`,
+    kind: 'post',
+    at: [x, 3.3, -10 + i],
+  }));
+
+/** A yellow jumper joins its rail to the 5V or the 3.3V output. */
+function jumperJoin(rail: string, setting: Props[string] | undefined): [string, string][] {
+  if (setting === 'off') return [];
+  return [[rail, setting === '5' ? '5V-1' : '3V-1']];
+}
+
 const volts = [
   { value: '5', label: '5V' },
   { value: '3.3', label: '3.3V' },
@@ -36,18 +63,8 @@ export default {
   posts: [
     { id: 'in+', name: 'Round power socket', kind: 'jack', at: [-11.7, 4.45, -15] },
     { id: 'in-', name: 'Round power socket', kind: 'jack', at: [-11.7, 4.45, -15] },
-    ...(['5V-1', '5V-2', 'G1', 'G2'] as const).map((id, i) => ({
-      id,
-      name: id[0] === 'G' ? 'GND pin (−)' : '5V pin',
-      kind: 'post' as const,
-      at: [1.4, 3.3, -10 + i] as [number, number, number],
-    })),
-    ...(['3V-1', '3V-2', 'G3', 'G4'] as const).map((id, i) => ({
-      id,
-      name: id[0] === 'G' ? 'GND pin (−)' : '3.3V pin',
-      kind: 'post' as const,
-      at: [0.4, 3.3, -10 + i] as [number, number, number],
-    })),
+    ...pinRow(['5V-1', '5V-2', 'G1', 'G2'], '5V', 1.4),
+    ...pinRow(['3V-1', '3V-2', 'G3', 'G4'], '3.3V', 0.4),
   ],
   props: { on: false, front: '5', back: '5' },
   options: [
@@ -75,11 +92,8 @@ export default {
     ['G3', 'G4'],
     ['5V-1', '5V-2'],
     ['3V-1', '3V-2'],
-    ...(['front', 'back'] as const).flatMap((s): [string, string][] =>
-      props[s] === 'off'
-        ? []
-        : [[s === 'front' ? 'F+1' : 'B+1', props[s] === '5' ? '5V-1' : '3V-1']],
-    ),
+    ...jumperJoin('F+1', props.front),
+    ...jumperJoin('B+1', props.back),
   ],
   info: {
     what: 'Takes 9V from a battery or adapter and gives the breadboard a steady 5V or 3.3V.',

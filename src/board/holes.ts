@@ -80,8 +80,10 @@ export function joinedHoles(id: string, splitRails = false): Hole[] {
 }
 
 /** "front + rail" for "F+". */
-export const railName = (rail: string) =>
-  `${rail[0] === 'F' ? 'front' : 'back'} ${rail[1] === '+' ? '+' : '−'} rail`;
+export function railName(rail: string): string {
+  const side = rail.startsWith('F') ? 'front' : 'back';
+  return `${side} ${rail[1] === '+' ? '+' : '−'} rail`;
+}
 
 /** Plain-word name, e.g. "a15" or "front + rail, hole 3". */
 export const holeName = (id: string): string =>

@@ -1,4 +1,5 @@
 import type { PartDef } from '../types';
+
 // One file, three lengths: a real strip has 40 pins and snaps into shorter pieces.
 const piece = (n: number): PartDef => ({
   id: n === 40 ? 'pin-header' : `pin-header-${n}`,

@@ -10,6 +10,8 @@ import type { Interaction } from './interaction';
 const GALLERY_PICTURE = { width: 480, height: 270 };
 const DOWNLOAD_PICTURE = { width: 1920, height: 1080 };
 const MAX_REASONS = 3;
+// eslint-disable-next-line no-control-regex -- Windows doesn't allow control characters either
+const NOT_IN_FILE_NAMES = /[<>:"/\\|?*\u0000-\u001f]/g;
 
 export function circuits(app: App, act: Interaction) {
   const { editor, library } = app;
@@ -60,9 +62,7 @@ export function circuits(app: App, act: Interaction) {
   const startNew = () => open(emptyCircuit(library.freeName('My circuit')));
 
   function download(href: string, extension: string) {
-    const safeName = editor.circuit.name
-      .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
-      .replace(/[. ]+$/, '');
+    const safeName = editor.circuit.name.replace(NOT_IN_FILE_NAMES, '-').replace(/[. ]+$/, '');
     el('a', { href, download: `${safeName || 'circuit'}.${extension}` }).click();
   }
   const savePicture = () => download(app.scene.picture(DOWNLOAD_PICTURE, 'image/png'), 'png');

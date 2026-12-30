@@ -1,7 +1,8 @@
 // Shared recipe for all resistors: each value in ./kit only gives its ohms and quantity.
 import type { PartDef } from './types';
 
-const COLORS = [
+/** Band colors for the digits 0 to 9. */
+const DIGIT_COLORS = [
   'black',
   'brown',
   'red',
@@ -16,10 +17,11 @@ const COLORS = [
 
 /** Color names of the bands. digits = 2 for four-band parts, 3 for five-band parts. */
 export function bandColors(ohms: number, digits: 2 | 3): string[] {
-  let power = Math.floor(Math.log10(ohms)) - (digits - 1);
+  const power = Math.floor(Math.log10(ohms)) - (digits - 1);
   const number = String(Math.round(ohms / 10 ** power)).padStart(digits, '0');
-  const multiplier = power === -1 ? 'gold' : power === -2 ? 'silver' : COLORS[power]!;
-  return [...number.split('').map(d => COLORS[+d]!), multiplier, digits === 2 ? 'gold' : 'brown'];
+  const multipliers: Record<number, string> = { [-1]: 'gold', [-2]: 'silver', ...DIGIT_COLORS };
+  const tolerance = digits === 2 ? 'gold' : 'brown';
+  return [...[...number].map(digit => DIGIT_COLORS[+digit]!), multipliers[power]!, tolerance];
 }
 
 export function ohmsText(ohms: number): string {

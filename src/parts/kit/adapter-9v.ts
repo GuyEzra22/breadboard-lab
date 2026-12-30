@@ -1,4 +1,5 @@
 import type { PartDef } from '../types';
+
 export default {
   id: 'adapter-9v',
   name: '9V DC adapter',

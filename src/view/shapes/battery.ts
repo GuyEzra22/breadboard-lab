@@ -2,16 +2,17 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { BLACK_WIRE, RED_WIRE } from '../../parts/wire-colors';
-import { add, cyl, decal, mat, metal, tube, V } from '../build';
+import { add, cyl, decal, FONT, mat, metal, tube, V } from '../build';
 import type { Shape } from '../shape';
 
-const Y = -4.35; // middle of the battery, lying on the table
-const cable = (s: number) => [
-  V(-8.7, Y + 0.2, s * 1.3),
-  V(-7.4, Y + 0.6, s * 1.1),
-  V(-6.6, -1.6, s * 0.7),
-  V(-5.9, -0.2, s * 0.45),
-  V(-4.6, 0, s * 0.3),
+/** Height of the battery's middle, lying on the table. */
+const MIDDLE = -4.35;
+const cable = (side: number) => [
+  V(-8.7, MIDDLE + 0.2, side * 1.3),
+  V(-7.4, MIDDLE + 0.6, side * 1.1),
+  V(-6.6, -1.6, side * 0.7),
+  V(-5.9, -0.2, side * 0.45),
+  V(-4.6, 0, side * 0.3),
 ];
 
 export function plug(group: THREE.Group) {
@@ -26,7 +27,7 @@ const shape: Shape = group => {
     new RoundedBoxGeometry(13, 6.9, 10.4, 4, 0.5),
     mat('#c9672a', { metalness: 0.35, roughness: 0.35 }),
     -22.3,
-    Y,
+    MIDDLE,
     0,
   );
   add(
@@ -34,13 +35,13 @@ const shape: Shape = group => {
     new RoundedBoxGeometry(5.8, 6.9, 10.4, 4, 0.5),
     mat('#20262b', { metalness: 0.35, roughness: 0.35 }),
     -13.1,
-    Y,
+    MIDDLE,
     0,
   );
-  add(group, new RoundedBoxGeometry(1.5, 5, 9.4, 3, 0.3), mat('#1b1d20'), -9.4, Y, 0);
-  decal(group, 12, 8, -22.3, Y + 3.48, 0, 40, ctx => {
+  add(group, new RoundedBoxGeometry(1.5, 5, 9.4, 3, 0.3), mat('#1b1d20'), -9.4, MIDDLE, 0);
+  decal(group, 12, 8, -22.3, MIDDLE + 3.48, 0, 40, ctx => {
     ctx.fillStyle = '#fff';
-    ctx.font = '700 5px "Barlow Semi Condensed", sans-serif';
+    ctx.font = `700 5px ${FONT}`;
     ctx.fillText('9V', 0, 0.2);
   });
   plug(group);
@@ -52,9 +53,9 @@ export default shape;
 export const route = () => [
   V(0, 0, 0.3),
   ...cable(1).reverse(),
-  V(-13, Y, 1.4),
-  V(-16, Y, 0),
-  V(-13, Y, -1.4),
+  V(-13, MIDDLE, 1.4),
+  V(-16, MIDDLE, 0),
+  V(-13, MIDDLE, -1.4),
   ...cable(-1),
   V(0, 0, -0.3),
 ];

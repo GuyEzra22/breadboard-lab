@@ -1,4 +1,5 @@
 import type { PartDef } from '../types';
+
 export default {
   id: 'dupont-wires',
   name: 'Female-male wire',

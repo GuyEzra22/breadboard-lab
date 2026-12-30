@@ -1,4 +1,5 @@
 import type { PartDef } from '../types';
+
 // Placeholder: legs, shape and simulation are added in phase 3, after checking the datasheet.
 export default {
   id: 'buzzer-active',
