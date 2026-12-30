@@ -1,7 +1,18 @@
 // Shared recipe for all resistors: each value in ./kit only gives its ohms and quantity.
 import type { PartDef } from './types';
 
-const COLORS = ['black', 'brown', 'red', 'orange', 'yellow', 'green', 'blue', 'violet', 'gray', 'white'];
+const COLORS = [
+  'black',
+  'brown',
+  'red',
+  'orange',
+  'yellow',
+  'green',
+  'blue',
+  'violet',
+  'gray',
+  'white',
+];
 
 /** Color names of the bands. digits = 2 for four-band parts, 3 for five-band parts. */
 export function bandColors(ohms: number, digits: 2 | 3): string[] {
@@ -18,7 +29,9 @@ export function ohmsText(ohms: number): string {
 }
 
 export function resistor(ohms: number, quantity: number, use: string): PartDef {
-  const label = ohmsText(ohms), four = bandColors(ohms, 2), five = bandColors(ohms, 3);
+  const label = ohmsText(ohms);
+  const four = bandColors(ohms, 2);
+  const five = bandColors(ohms, 3);
   return {
     id: `resistor-${ohms}`,
     name: `Resistor ${label}`,
@@ -35,7 +48,8 @@ export function resistor(ohms: number, quantity: number, use: string): PartDef {
     info: {
       what: `Slows down electricity. A bigger number lets less through. ${use}`,
       direction: 'No + or −. It works the same both ways round.',
-      howTo: 'Put the two legs in different columns, so the electricity has to go through the resistor. You can drag each leg to its own hole.',
+      howTo:
+        'Put the two legs in different columns, so the electricity has to go through the resistor. You can drag each leg to its own hole.',
       check: `Resistors have no number printed on them, only color bands. With 4 bands, this value is ${four.join(', ')}. With 5 bands, it is ${five.join(', ')}. The model here shows the 4-band version.`,
     },
     shape: { kind: 'resistor', bands: four },

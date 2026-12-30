@@ -8,14 +8,14 @@ A 3D breadboard you can build circuits on. Runs on your own computer.
 
 ## Where things are
 
-| Folder | What it holds |
-| --- | --- |
-| `src/parts/kit/` | One file per part. New files are found automatically. |
-| `src/board/` | Holes, what is joined to what, placement rules, the first-build guide, undo, saving. No 3D code. |
-| `src/sim/` | The simulation: `solver.ts` does the math, `models/` has one file per kind of part, `warnings.ts` finds mistakes. No 3D code. |
-| `src/view/` | The 3D scene. Part shapes are in `src/view/shapes/`. |
-| `src/ui/` | The parts tray, details panel, guide, search, mouse and keyboard. |
-| `tests/` | Unit tests. |
+| Folder           | What it holds                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/parts/kit/` | One file per part. New files are found automatically.                                                                         |
+| `src/board/`     | Holes, what is joined to what, placement rules, the first-build guide, undo, saving. No 3D code.                              |
+| `src/sim/`       | The simulation: `solver.ts` does the math, `models/` has one file per kind of part, `warnings.ts` finds mistakes. No 3D code. |
+| `src/view/`      | The 3D scene. Part shapes are in `src/view/shapes/`.                                                                          |
+| `src/ui/`        | The parts tray, details panel, guide, search, mouse and keyboard.                                                             |
+| `tests/`         | Unit tests.                                                                                                                   |
 
 ## Adding a part
 

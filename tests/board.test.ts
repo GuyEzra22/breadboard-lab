@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { HOLES, hole, holeAt, joinedHoles, nearestHole, stripOf } from '../src/board/holes';
 
-const joined = (id: string, split = false) => joinedHoles(id, split).map(h => h.id).sort();
+const joined = (id: string, split = false) =>
+  joinedHoles(id, split)
+    .map(h => h.id)
+    .sort();
 
 describe('the breadboard', () => {
   it('has 830 different holes in different places', () => {

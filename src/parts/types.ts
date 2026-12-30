@@ -26,11 +26,23 @@ export interface PostDef {
 }
 
 /** A setting the person can change on a placed part. */
-export interface OptionDef { prop: string; label: string; choices: { value: string | number | boolean; label: string }[] }
+export interface OptionDef {
+  prop: string;
+  label: string;
+  choices: { value: string | number | boolean; label: string }[];
+}
 
 export type Category =
-  | 'Wires' | 'Resistors' | 'Lights' | 'Buttons and knobs' | 'Power'
-  | 'Sound' | 'Sensors' | 'Capacitors' | 'Chips and transistors' | 'Boards and connectors';
+  | 'Wires'
+  | 'Resistors'
+  | 'Lights'
+  | 'Buttons and knobs'
+  | 'Power'
+  | 'Sound'
+  | 'Sensors'
+  | 'Capacitors'
+  | 'Chips and transistors'
+  | 'Boards and connectors';
 
 export interface PartDef {
   id: string;

@@ -1,6 +1,10 @@
 import type { PartDef } from '../types';
 export default {
-  id: 'jumper-wires', name: 'Jumper wire', category: 'Wires', quantity: 65, keywords: 'cable lead pack male',
+  id: 'jumper-wires',
+  name: 'Jumper wire',
+  category: 'Wires',
+  quantity: 65,
+  keywords: 'cable lead pack male',
   legs: 'wire',
   pins: [
     { id: '1', name: 'End 1', info: 'Either end. Both ends are the same.', at: [0, 0] },

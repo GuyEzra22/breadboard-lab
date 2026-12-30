@@ -1,17 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { defaultOffsets, findPlacement, placementProblem, rotateItem, type Item } from '../src/board/circuit';
+import {
+  defaultOffsets,
+  findPlacement,
+  placementProblem,
+  rotateItem,
+  type Item,
+} from '../src/board/circuit';
 import { hole, stripOf } from '../src/board/holes';
 import { Editor } from '../src/board/history';
 import { partDef } from '../src/parts';
 
-const item = (part: string, holes: string[], id = holes.join(), rot = 0): Item => ({ id, part, holes, rot, props: {} });
-const problem = (items: Item[], part: string, holes: string[], rot = 0) => placementProblem(items, partDef, partDef(part)!, holes, rot);
+const item = (part: string, holes: string[], id = holes.join(), rot = 0): Item => ({
+  id,
+  part,
+  holes,
+  rot,
+  props: {},
+});
+const problem = (items: Item[], part: string, holes: string[], rot = 0) =>
+  placementProblem(items, partDef, partDef(part)!, holes, rot);
 const button = item('push-button', ['e15', 'f15', 'e17', 'f17']);
 
 describe('placing parts', () => {
   it('allows free holes and refuses taken ones', () => {
     expect(problem([], 'led-red', ['a1', 'a2'])).toBeNull();
-    expect(problem([item('led-red', ['a1', 'a2'])], 'jumper-wires', ['a2', 'c9'])).toMatch(/already a leg in a2/);
+    expect(problem([item('led-red', ['a1', 'a2'])], 'jumper-wires', ['a2', 'c9'])).toMatch(
+      /already a leg in a2/,
+    );
   });
   it('refuses missing holes, shared holes and legs that cannot reach', () => {
     expect(problem([], 'led-red', ['a1', 'nope'])).toMatch(/need a hole/);
@@ -50,7 +65,8 @@ describe('turning parts', () => {
   });
   it('swaps an LED’s legs after two quarter turns', () => {
     const led = item('led-red', ['c10', 'c11']);
-    const once = rotateItem([led], partDef, led)!, twice = rotateItem([once], partDef, once)!;
+    const once = rotateItem([led], partDef, led)!;
+    const twice = rotateItem([once], partDef, once)!;
     expect(stripOf(once.holes[0]!)).toBe(stripOf(once.holes[1]!));
     expect(hole(twice.holes[0]!)!.x - hole(twice.holes[1]!)!.x).toBe(1);
   });
@@ -59,13 +75,20 @@ describe('turning parts', () => {
 describe('undo and redo', () => {
   it('steps back and forward, and forgets redo after a new change', () => {
     const e = new Editor({ id: 'x', name: 'n', items: [] });
-    e.add(button); e.add(item('led-red', ['a1', 'a2']));
+    e.add(button);
+    e.add(item('led-red', ['a1', 'a2']));
     e.remove(button.id);
     expect(e.circuit.items).toHaveLength(1);
-    e.undo(); expect(e.circuit.items).toHaveLength(2);
-    e.undo(); e.undo(); e.undo();
-    expect(e.circuit.items).toHaveLength(0); expect(e.canUndo).toBe(false);
-    e.redo(); expect(e.circuit.items).toEqual([button]);
-    e.add(item('led-red', ['a5', 'a6'])); expect(e.canRedo).toBe(false);
+    e.undo();
+    expect(e.circuit.items).toHaveLength(2);
+    e.undo();
+    e.undo();
+    e.undo();
+    expect(e.circuit.items).toHaveLength(0);
+    expect(e.canUndo).toBe(false);
+    e.redo();
+    expect(e.circuit.items).toEqual([button]);
+    e.add(item('led-red', ['a5', 'a6']));
+    expect(e.canRedo).toBe(false);
   });
 });

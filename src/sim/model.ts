@@ -51,6 +51,11 @@ export interface Model {
 export const WIRE_OHMS = 0.02;
 export const amount = (x: number, unit: string): string => {
   const a = Math.abs(x);
-  if (unit === 'A' && a < 1) { const m = x * 1000; return Math.abs(m) < 0.001 ? '0 mA' : `${Math.abs(m) < 0.1 ? m.toFixed(3) : Math.abs(m) < 1 ? m.toFixed(2) : m.toFixed(1)} mA`; }
+  if (unit === 'A' && a < 1) {
+    const m = x * 1000;
+    return Math.abs(m) < 0.001
+      ? '0 mA'
+      : `${Math.abs(m) < 0.1 ? m.toFixed(3) : Math.abs(m) < 1 ? m.toFixed(2) : m.toFixed(1)} mA`;
+  }
   return `${(a < 0.005 ? 0 : x).toFixed(2)}${unit === 'V' ? 'V' : ` ${unit}`}`;
 };

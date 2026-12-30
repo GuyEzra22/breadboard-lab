@@ -7,11 +7,19 @@ export class Editor {
   private listeners: (() => void)[] = [];
   constructor(public circuit: Circuit) {}
 
-  onChange(f: () => void) { this.listeners.push(f); }
-  private emit() { for (const f of this.listeners) f(); }
+  onChange(f: () => void) {
+    this.listeners.push(f);
+  }
+  private emit() {
+    for (const f of this.listeners) f();
+  }
 
-  get canUndo() { return this.past.length > 0; }
-  get canRedo() { return this.future.length > 0; }
+  get canUndo() {
+    return this.past.length > 0;
+  }
+  get canRedo() {
+    return this.future.length > 0;
+  }
 
   setItems(items: Item[]) {
     this.past.push(this.circuit.items);
@@ -20,10 +28,18 @@ export class Editor {
     this.circuit = { ...this.circuit, items };
     this.emit();
   }
-  add(item: Item) { this.setItems([...this.circuit.items, item]); }
-  replace(item: Item) { this.setItems(this.circuit.items.map(i => i.id === item.id ? item : i)); }
-  remove(id: string) { this.setItems(without(this.circuit.items, id)); }
-  item(id: string | null) { return this.circuit.items.find(i => i.id === id); }
+  add(item: Item) {
+    this.setItems([...this.circuit.items, item]);
+  }
+  replace(item: Item) {
+    this.setItems(this.circuit.items.map(i => (i.id === item.id ? item : i)));
+  }
+  remove(id: string) {
+    this.setItems(without(this.circuit.items, id));
+  }
+  item(id: string | null) {
+    return this.circuit.items.find(i => i.id === id);
+  }
 
   private step(from: Item[][], to: Item[][]) {
     const items = from.pop();
@@ -32,9 +48,21 @@ export class Editor {
     this.circuit = { ...this.circuit, items };
     this.emit();
   }
-  undo() { this.step(this.past, this.future); }
-  redo() { this.step(this.future, this.past); }
+  undo() {
+    this.step(this.past, this.future);
+  }
+  redo() {
+    this.step(this.future, this.past);
+  }
 
-  rename(name: string) { this.circuit = { ...this.circuit, name }; this.emit(); }
-  open(circuit: Circuit) { this.circuit = circuit; this.past = []; this.future = []; this.emit(); }
+  rename(name: string) {
+    this.circuit = { ...this.circuit, name };
+    this.emit();
+  }
+  open(circuit: Circuit) {
+    this.circuit = circuit;
+    this.past = [];
+    this.future = [];
+    this.emit();
+  }
 }
