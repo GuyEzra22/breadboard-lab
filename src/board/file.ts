@@ -1,23 +1,53 @@
 // Turning a circuit into JSON and back. Files from outside are checked piece by piece.
-import type { Props } from '../parts/types';
+import type { PartDef, Props } from '../parts/types';
 import { newId, placementProblem, type Circuit, type FindPart, type Item } from './circuit';
+import { parsePost } from './locate';
 
-export const FORMAT = 'breadboard-lab';
-export const VERSION = 1;
+const FORMAT = 'breadboard-lab';
+const VERSION = 1;
+const MAX_NAME_LENGTH = 80;
 
-export const toJson = (c: Circuit) =>
-  JSON.stringify({ format: FORMAT, version: VERSION, name: c.name, items: c.items }, null, 2);
+export const toJson = (circuit: Circuit) =>
+  JSON.stringify(
+    { format: FORMAT, version: VERSION, name: circuit.name, items: circuit.items },
+    null,
+    2,
+  );
 
 export interface ReadResult {
   circuit: Circuit;
+  /** Why each left-out part was left out, in plain words. */
   skipped: string[];
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Throws an Error with a plain-word message when the text is not a circuit file. */
 export function fromJson(text: string, find: FindPart): ReadResult {
+  const data = parseFile(text);
+  const skipped: string[] = [];
+  const loaded: { item: Item; order: number }[] = [];
+  const ids = new Set<string>();
+
+  for (const { raw, order } of socketsFirst(data.items)) {
+    const placed = loaded.map(entry => entry.item);
+    const result = readItem(raw, placed, find);
+    if (typeof result === 'string') {
+      skipped.push(result);
+      continue;
+    }
+    if (ids.has(result.id)) result.id = newId();
+    ids.add(result.id);
+    loaded.push({ item: result, order });
+  }
+
+  const items = loaded.sort((a, b) => a.order - b.order).map(entry => entry.item);
+  const name = typeof data.name === 'string' ? data.name.trim().slice(0, MAX_NAME_LENGTH) : '';
+  return { circuit: { id: newId(), name: name || 'Imported circuit', items }, skipped };
+}
+
+function parseFile(text: string): { name?: unknown; items: unknown[] } {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -28,42 +58,49 @@ export function fromJson(text: string, find: FindPart): ReadResult {
     throw new Error('This is not a Breadboard Lab circuit file.');
   if (typeof data.version !== 'number' || data.version > VERSION)
     throw new Error('This file was made by a newer version of Breadboard Lab.');
+  return { name: data.name, items: data.items };
+}
 
-  const items: Item[] = [];
-  const skipped: string[] = [];
-  const ids = new Set<string>();
-  for (const raw of data.items) {
-    if (!isObject(raw) || typeof raw.part !== 'string' || !Array.isArray(raw.holes)) {
-      skipped.push('A damaged part entry');
-      continue;
-    }
-    const def = find(raw.part);
-    if (!def || def.comingIn) {
-      skipped.push(`${def?.name ?? raw.part}: this app doesn’t have that part yet`);
-      continue;
-    }
-    const holes = raw.holes.filter((h): h is string => typeof h === 'string');
-    const rot = [0, 1, 2, 3].includes(raw.rot as number) ? (raw.rot as number) : 0;
-    const problem = placementProblem(items, find, def, holes, rot);
-    if (problem) {
-      skipped.push(`${def.name}: ${problem}`);
-      continue;
-    }
-    const props: Props = { ...def.props };
-    if (isObject(raw.props))
-      for (const [k, v] of Object.entries(raw.props))
-        if (typeof v === typeof def.props?.[k]) {
-          const choices = def.options?.find(o => o.prop === k)?.choices;
-          if (!choices || choices.some(c => c.value === v))
-            props[k] = v as string | number | boolean;
-        }
-    const id = typeof raw.id === 'string' && !ids.has(raw.id) ? raw.id : newId();
-    ids.add(id);
-    items.push({ id, part: def.id, holes, rot, props });
+/**
+ * A wire can be saved before the part it plugs into, because dragging its end keeps its place in the
+ * list. Parts that stand in holes are read first, so that part is already there.
+ */
+function socketsFirst(rawItems: unknown[]) {
+  const plugsIntoPart = (raw: unknown) =>
+    isObject(raw) &&
+    Array.isArray(raw.holes) &&
+    raw.holes.some(hole => typeof hole === 'string' && parsePost(hole));
+  return rawItems
+    .map((raw, order) => ({ raw, order }))
+    .sort((a, b) => Number(plugsIntoPart(a.raw)) - Number(plugsIntoPart(b.raw)));
+}
+
+/** Returns the item, or why it can't be used. */
+function readItem(raw: unknown, placed: Item[], find: FindPart): Item | string {
+  if (!isObject(raw) || typeof raw.part !== 'string' || !Array.isArray(raw.holes))
+    return 'A damaged part entry';
+  const def = find(raw.part);
+  if (!def || def.comingIn) return `${def?.name ?? raw.part}: this app doesn’t have that part yet`;
+
+  const holes = raw.holes.filter((hole): hole is string => typeof hole === 'string');
+  const rot = [0, 1, 2, 3].includes(raw.rot as number) ? (raw.rot as number) : 0;
+  const problem = placementProblem(placed, find, def, holes, rot);
+  if (problem) return `${def.name}: ${problem}`;
+
+  const id = typeof raw.id === 'string' ? raw.id : newId();
+  return { id, part: def.id, holes, rot, props: readProps(raw.props, def) };
+}
+
+/** Keeps only settings this part has, with a value it allows. */
+function readProps(raw: unknown, def: PartDef): Props {
+  const props: Props = { ...def.props };
+  if (!isObject(raw)) return props;
+  for (const [name, fallback] of Object.entries(def.props ?? {})) {
+    const value = raw[name];
+    if (typeof value !== typeof fallback) continue;
+    const choices = def.options?.find(option => option.prop === name)?.choices;
+    if (!choices || choices.some(choice => choice.value === value))
+      props[name] = value as Props[string];
   }
-  const name =
-    typeof data.name === 'string' && data.name.trim()
-      ? data.name.trim().slice(0, 80)
-      : 'Imported circuit';
-  return { circuit: { id: newId(), name, items }, skipped };
+  return props;
 }

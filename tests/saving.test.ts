@@ -29,6 +29,15 @@ describe('circuit files', () => {
     expect(() => fromJson('null', partDef)).toThrow(/not a Breadboard Lab/);
     expect(() => fromJson(file({ version: 99 }), partDef)).toThrow(/newer version/);
   });
+  it('keep a wire whose pin belongs to a part that comes later in the file', () => {
+    const items = [
+      { id: 'wire', part: 'dupont-wires', holes: ['c10', '@header.1'], rot: 0, props: { color: '#2456c8' } },
+      { id: 'header', part: 'pin-header-4', holes: ['c40', 'c41', 'c42', 'c43'], rot: 0, props: {} },
+    ];
+    const result = fromJson(file({ items }), partDef);
+    expect(result.skipped).toEqual([]);
+    expect(result.circuit.items.map(item => item.id)).toEqual(['wire', 'header']);
+  });
   it('leave out bad parts and say so', () => {
     const r = fromJson(
       file({
