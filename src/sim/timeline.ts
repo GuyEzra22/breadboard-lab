@@ -1,5 +1,6 @@
 // Remembers what happened a moment ago, so that the simulation can go on from there.
 import type { FindPart, Item } from '../board/circuit';
+import { Average, phasesOf } from './average';
 import type { Warning } from './model';
 import { dangerFirst, simulate, type Conditions, type Moment, type Simulation } from './simulate';
 
@@ -16,6 +17,11 @@ const BURST_SECONDS = 0.25;
  * many times slower while the problem is away.
  */
 const FADING = 5;
+/**
+ * How long one round of a dimmed pin takes here, in seconds. A real one is shorter, but that only makes
+ * a difference for a capacitor, and each round is more work.
+ */
+const LONGEST_ROUND = 0.004;
 
 interface Problem {
   warning: Warning;
@@ -27,6 +33,7 @@ interface Problem {
 
 export class Timeline {
   private before?: Moment;
+  private isChanging = false;
   private items: Item[] = [];
   private problems = new Map<string, Problem>();
 
@@ -39,9 +46,23 @@ export class Timeline {
   }
 
   next(items: Item[], conditions: Conditions, seconds = MOMENT): Simulation {
+    const phases = phasesOf(conditions.pins);
+    if (phases.length === 1) return this.step(items, conditions, seconds);
+    const rounds = this.isChanging ? Math.ceil(seconds / LONGEST_ROUND) : 1;
+    const average = new Average();
+    for (let round = 0; round < rounds; round++)
+      for (const { phase, share } of phases) {
+        const time = (seconds * share) / rounds;
+        average.add(this.step(items, { ...conditions, phase }, time), time);
+      }
+    return average.result()!;
+  }
+
+  private step(items: Item[], conditions: Conditions, seconds: number): Simulation {
     const { before } = this;
     const sim = simulate(items, this.find, { ...conditions, before, seconds });
     this.before = sim.moment;
+    this.isChanging = sim.isChanging;
 
     // After an edit, or once all is still, what isn't true now is solved. With code running, nothing is
     // still: a problem can come back with every blink.

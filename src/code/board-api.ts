@@ -1,0 +1,165 @@
+// What a program can ask of its board. The Arduino functions in core/ are built on these.
+import type { ControllerDef } from '../parts/types';
+import type { PinState } from '../sim/model';
+import type { Link } from './link';
+
+/** What one call takes, in microseconds. The real board is a bit faster. */
+const CALL_MICROS = 1;
+// The bits of a mode in Arduino.h.
+const OUTPUT_BIT = 0x02;
+const PULLUP_BIT = 0x04;
+const PULLDOWN_BIT = 0x08;
+const FULL_NUMBER = 4095;
+
+/** `note` tells the person about something that does nothing on the real board either. */
+export function boardApi(link: Link, controller: ControllerDef, note: (text: string) => void) {
+  const { gpio, led, analog, highFrom } = controller;
+  const started = link.floor;
+  let now = started;
+
+  const legs = new Map(Object.entries(gpio).map(([leg, pin]) => [pin, leg]));
+  const nameOf = (pin: number) => legs.get(pin) ?? 'LED_BUILTIN';
+  const isKnown = (pin: number) => legs.has(pin) || pin === led.gpio;
+
+  /** Each thing is said once, or a loop would fill the screen with it. */
+  const said = new Set<string>();
+  function sayOnce(text: string) {
+    if (said.has(text)) return;
+    said.add(text);
+    note(text);
+  }
+  function check(pin: number): boolean {
+    if (isKnown(pin)) return true;
+    const names = [...legs.values()];
+    sayOnce(
+      `The ${controller.name} has no leg for pin ${pin}, so nothing happens there. Use a name that is printed on the board: ${names[0]} to ${names.at(-1)}.`,
+    );
+    return false;
+  }
+
+  /** Thinking takes time too: the bench may have moved on since the last call. */
+  function passTime(micros = CALL_MICROS) {
+    now = Math.max(now, link.floor) + micros;
+    if (now > link.limit || micros > CALL_MICROS) link.waitUntil(now);
+  }
+
+  /** What the code last did with a pin: a mode of pinMode, or something that took the pin over. */
+  const uses = new Map<number, number | 'dimmed' | 'measured'>();
+  const levels = new Map<number, 'high' | 'low'>();
+  const driven = new Map<number, PinState>();
+  const has = (pin: number, bit: number) => {
+    const use = uses.get(pin);
+    return typeof use === 'number' && !!(use & bit);
+  };
+  const isOutput = (pin: number) => has(pin, OUTPUT_BIT);
+
+  function drive(pin: number, state: PinState) {
+    if (driven.get(pin) === state) return;
+    driven.set(pin, state);
+    link.write({ micros: now, gpio: pin, state });
+  }
+  function stateOf(pin: number): PinState {
+    if (isOutput(pin)) return levels.get(pin) ?? 'low';
+    if (has(pin, PULLUP_BIT)) return 'pullup';
+    return has(pin, PULLDOWN_BIT) ? 'pulldown' : 'input';
+  }
+
+  /** null when the pin is loose. */
+  function voltsOn(pin: number, call: string): number | null {
+    const volts = link.volts(pin, now);
+    if (volts === null && legs.has(pin))
+      sayOnce(
+        `Nothing holds ${nameOf(pin)} at + or − right now, so ${call}(${nameOf(pin)}) gives random numbers. ` +
+          (call === 'digitalRead'
+            ? `Check the wires. For a button between ${nameOf(pin)} and GND, write pinMode(${nameOf(pin)}, INPUT_PULLUP) in setup().`
+            : 'Check the wires.'),
+      );
+    return volts;
+  }
+  /** Undefined when this pin can't measure. */
+  function measure(pin: number, call: string): number | undefined {
+    passTime();
+    if (!check(pin)) return undefined;
+    if (!analog.legs.includes(nameOf(pin))) {
+      sayOnce(
+        `${nameOf(pin)} can’t measure a voltage, so ${call} always gives 0. Use one of these: ${analog.legs.join(', ')}.`,
+      );
+      return undefined;
+    }
+    uses.set(pin, 'measured');
+    drive(pin, 'input');
+    const volts = voltsOn(pin, call) ?? Math.random() * analog.fullVolts;
+    return Math.min(analog.fullVolts, Math.max(0, volts));
+  }
+
+  return {
+    passTime,
+    micros() {
+      passTime();
+      return now - started;
+    },
+    setMode(pin: number, mode: number) {
+      passTime();
+      if (!check(pin)) return;
+      uses.set(pin, mode);
+      drive(pin, stateOf(pin));
+    },
+    write(pin: number, value: number) {
+      passTime();
+      if (!check(pin)) return;
+      const use = uses.get(pin);
+      const name = nameOf(pin);
+      if (typeof use !== 'number') {
+        const why = use === 'dimmed' ? 'analogWrite is using the pin' : 'the pin isn’t an output';
+        sayOnce(
+          `digitalWrite(${name}, …) does nothing, because ${why}. Call pinMode(${name}, OUTPUT) first.`,
+        );
+        return;
+      }
+      levels.set(pin, value ? 'high' : 'low');
+      if (isOutput(pin)) drive(pin, stateOf(pin));
+      else
+        sayOnce(
+          `digitalWrite(${name}, …) does nothing, because ${name} is an input. Call pinMode(${name}, OUTPUT) first.`,
+        );
+    },
+    /** `share` is from 0 to 1: how much of the time the pin is high. */
+    dim(pin: number, share: number) {
+      passTime();
+      if (!check(pin)) return;
+      uses.set(pin, 'dimmed');
+      if (share <= 0) drive(pin, 'low');
+      else drive(pin, share >= 1 ? 'high' : share);
+    },
+    read(pin: number): number {
+      passTime();
+      if (!check(pin)) return 0;
+      if (!legs.has(pin)) return Number(driven.get(pin) === 'high');
+      if (!uses.has(pin))
+        sayOnce(
+          `Tell ${nameOf(pin)} that your code reads it: put pinMode(${nameOf(pin)}, INPUT) or INPUT_PULLUP in setup().`,
+        );
+      const volts = voltsOn(pin, 'digitalRead');
+      return Number(volts === null ? Math.random() < 0.5 : volts >= highFrom);
+    },
+    /** From 0 to 4095. */
+    readNumber(pin: number): number {
+      const volts = measure(pin, 'analogRead') ?? 0;
+      return Math.round((volts / analog.fullVolts) * FULL_NUMBER);
+    },
+    readMillivolts: (pin: number) => Math.round((measure(pin, 'analogReadMilliVolts') ?? 0) * 1000),
+    print(bytes: Uint8Array) {
+      link.print(bytes);
+      // USB carries about one byte in a microsecond.
+      passTime(Math.max(CALL_MICROS, bytes.length));
+    },
+    typed(): number {
+      passTime();
+      return link.waiting;
+    },
+    hear(isTaken: boolean): number {
+      passTime();
+      return link.hear(isTaken);
+    },
+  };
+}

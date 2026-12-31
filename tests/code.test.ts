@@ -7,6 +7,7 @@ import { readFailure, readProblems } from '../src/code/problems';
 import { fileNameProblem, pinsHeader, readSketch, toCpp } from '../src/code/sketch';
 import { symbolsOf } from '../src/code/symbols';
 import { partDef } from '../src/parts';
+import type { PinState } from '../src/sim/model';
 
 const { controller } = partDef('xiao-esp32s3')!;
 
@@ -199,10 +200,11 @@ describe('the shared clock', () => {
       };
     });
     const pass = () => {
-      const stretches: [seconds: number, d0: string | undefined][] = [];
+      const stretches: [seconds: number, d0: PinState | undefined][] = [];
       clock += FRAME * 1000;
       programs.pass(FRAME, seconds => {
         stretches.push([Number(seconds.toFixed(6)), programs.pins.get('xiao')!.D0]);
+        return { volts: () => 0, isChanging: false };
       });
       return stretches;
     };

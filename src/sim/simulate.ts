@@ -4,6 +4,7 @@ import { metalOf } from '../board/connect';
 import { stripOf } from '../board/holes';
 import { holeUnder, locate, postLoc } from '../board/locate';
 import type { PartDef } from '../parts/types';
+import { stateAt } from './average';
 import type { Answers, Memory, Model, PartInput, PinStates, Reading, Warning } from './model';
 import { solve, type Element, type Solution } from './solver';
 import { boardWarnings } from './warnings';
@@ -43,6 +44,8 @@ export interface Simulation {
   ok: boolean;
   /** Voltage at a hole or post, compared with the − side. null = not connected to power. */
   volts(loc: string): number | null;
+  /** The voltage at one instant. It differs from `volts` when that is an average over fast changes. */
+  glimpse(loc: string): number | null;
   readings: Map<string, Reading>;
   flows: Flow[];
   warnings: Warning[];
@@ -59,6 +62,8 @@ export interface Conditions {
   before?: Moment;
   /** What running code does with the legs of its board, by item. */
   pins?: ReadonlyMap<string, PinStates>;
+  /** From 0 to 1: where the legs that are switched very fast are in their round. */
+  phase?: number;
   /** How much time passes. Without it, everything has had the time to settle. */
   seconds?: number;
 }
@@ -74,10 +79,17 @@ interface SimPart {
 export function simulate(
   items: Item[],
   find: FindPart,
-  { split = false, pressed = new Set(), pins, seconds = Infinity, before }: Conditions = {},
+  {
+    split = false,
+    pressed = new Set(),
+    pins,
+    phase = 0,
+    seconds = Infinity,
+    before,
+  }: Conditions = {},
 ): Simulation {
   const placed = items.flatMap(
-    item => simPart(item, find, pressed.has(item.id), pins?.get(item.id)) ?? [],
+    item => simPart(item, find, pressed.has(item.id), phase, pins?.get(item.id)) ?? [],
   );
   const nodeOf = nodeFinder(placed, items, find, split);
   const { moment, isChanging } = passTime(placed, nodeOf, seconds, before);
@@ -125,7 +137,7 @@ export function simulate(
 
   // What really happens now, like a short circuit, comes before what is only connected in a wrong way.
   const warnings = tidyWarnings([...partWarnings, ...boardWarnings(items, find, split)]);
-  return { ok: solution.ok, volts, readings, flows, warnings, moment, isChanging };
+  return { ok: solution.ok, volts, glimpse: volts, readings, flows, warnings, moment, isChanging };
 }
 
 /** Solves the circuit in short steps. Each one goes on from the last. */
@@ -211,11 +223,15 @@ function simPart(
   item: Item,
   find: FindPart,
   pressed: boolean,
-  pins: PinStates = {},
+  phase: number,
+  signals: PinStates = {},
 ): SimPart | null {
   const def = find(item.part);
   const model = def?.sim && models.get(def.sim.model);
   if (!def || !model) return null;
+  const pins = Object.fromEntries(
+    Object.entries(signals).map(([leg, state]) => [leg, stateAt(state, phase)]),
+  );
   const input: PartInput = {
     item: item.id,
     name: def.name,
@@ -225,6 +241,7 @@ function simPart(
     pressed,
     memory: {},
     pins,
+    signals,
   };
   return { item, def, model, input };
 }

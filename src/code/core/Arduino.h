@@ -2,6 +2,7 @@
 // the same as there, so that a sketch works on the real board without changes.
 #pragma once
 
+#include <ctype.h>
 #include <math.h>
 #include <stdarg.h>
 #include <stdbool.h>
@@ -52,7 +53,15 @@ typedef unsigned int word;
 extern "C" {
 void pinMode(uint8_t pin, uint8_t mode);
 void digitalWrite(uint8_t pin, uint8_t val);
+int digitalRead(uint8_t pin);
+uint16_t analogRead(uint8_t pin);
+uint32_t analogReadMilliVolts(uint8_t pin);
+void analogReadResolution(uint8_t bits);
+void analogWrite(uint8_t pin, int value);
+void analogWriteResolution(uint8_t pin, uint8_t resolution);
+
 void shiftOut(uint8_t dataPin, uint8_t clockPin, uint8_t bitOrder, uint8_t val);
+uint8_t shiftIn(uint8_t dataPin, uint8_t clockPin, uint8_t bitOrder);
 
 void delay(uint32_t ms);
 void delayMicroseconds(uint32_t us);
@@ -65,6 +74,8 @@ long map(long value, long fromLow, long fromHigh, long toLow, long toHigh);
 
 #include <algorithm>
 #include <cmath>
+#include <string>
+#include <type_traits>
 using std::abs;
 using std::isinf;
 using std::isnan;
@@ -76,6 +87,212 @@ long random(long howbig);
 long random(long howsmall, long howbig);
 void randomSeed(unsigned long seed);
 
+inline bool isAlpha(int c) { return isalpha(c); }
+inline bool isAlphaNumeric(int c) { return isalnum(c); }
+inline bool isDigit(int c) { return isdigit(c); }
+inline bool isHexadecimalDigit(int c) { return isxdigit(c); }
+inline bool isLowerCase(int c) { return islower(c); }
+inline bool isPunct(int c) { return ispunct(c); }
+inline bool isSpace(int c) { return isspace(c); }
+inline bool isUpperCase(int c) { return isupper(c); }
+inline bool isWhitespace(int c) { return c == ' ' || c == '\t'; }
+
+#define DEC 10
+#define HEX 16
+#define OCT 8
+#define BIN 2
+
+// The real board keeps such texts in its flash memory. Here there is only one kind of memory.
+#define F(text) (text)
+#define PROGMEM
+
+// Text that can grow and change.
+class String {
+public:
+  String(const char *text = "") : text(text ? text : "") {}
+  String(const char *text, unsigned int length) : text(text, length) {}
+  explicit String(char c) : text(1, c) {}
+  explicit String(unsigned char number, unsigned char base = 10);
+  explicit String(int number, unsigned char base = 10);
+  explicit String(unsigned int number, unsigned char base = 10);
+  explicit String(long number, unsigned char base = 10);
+  explicit String(unsigned long number, unsigned char base = 10);
+  explicit String(long long number, unsigned char base = 10);
+  explicit String(unsigned long long number, unsigned char base = 10);
+  explicit String(float number, unsigned int decimals = 2);
+  explicit String(double number, unsigned int decimals = 2);
+
+  unsigned int length() const { return text.size(); }
+  bool isEmpty() const { return text.empty(); }
+  void clear() { text.clear(); }
+  bool reserve(unsigned int size) { return text.reserve(size), true; }
+  const char *c_str() const { return text.c_str(); }
+  char *begin() { return text.data(); }
+  char *end() { return text.data() + text.size(); }
+  const char *begin() const { return text.data(); }
+  const char *end() const { return text.data() + text.size(); }
+
+  bool concat(const String &other) { return text += other.text, true; }
+  bool concat(const char *other) { return other && (text += other, true); }
+  bool concat(const char *other, unsigned int length) { return text.append(other, length), true; }
+  bool concat(char c) { return text += c, true; }
+  template <class Number, class = std::enable_if_t<std::is_arithmetic_v<Number>>>
+  bool concat(Number number) {
+    return concat(String(number));
+  }
+  template <class Other> String &operator+=(const Other &other) {
+    concat(other);
+    return *this;
+  }
+
+  int compareTo(const String &other) const { return text.compare(other.text); }
+  bool equals(const String &other) const { return text == other.text; }
+  bool equalsIgnoreCase(const String &other) const;
+  bool operator==(const String &other) const { return equals(other); }
+  bool operator==(const char *other) const { return text == (other ? other : ""); }
+  bool operator<(const String &other) const { return text < other.text; }
+  bool operator>(const String &other) const { return text > other.text; }
+  bool operator<=(const String &other) const { return text <= other.text; }
+  bool operator>=(const String &other) const { return text >= other.text; }
+  bool startsWith(const String &start) const { return text.starts_with(start.text); }
+  bool startsWith(const String &start, unsigned int offset) const;
+  bool endsWith(const String &end) const { return text.ends_with(end.text); }
+
+  char charAt(unsigned int index) const { return index < length() ? text[index] : 0; }
+  void setCharAt(unsigned int index, char c);
+  char operator[](unsigned int index) const { return charAt(index); }
+  char &operator[](unsigned int index);
+  void toCharArray(char *buffer, unsigned int size, unsigned int index = 0) const;
+  void getBytes(unsigned char *buffer, unsigned int size, unsigned int index = 0) const {
+    toCharArray((char *)buffer, size, index);
+  }
+
+  // These give -1 when it isn't there.
+  int indexOf(char c, unsigned int from = 0) const { return (int)text.find(c, from); }
+  int indexOf(const String &part, unsigned int from = 0) const {
+    return (int)text.find(part.text, from);
+  }
+  int lastIndexOf(char c, unsigned int from = -1) const { return (int)text.rfind(c, from); }
+  int lastIndexOf(const String &part, unsigned int from = -1) const {
+    return (int)text.rfind(part.text, from);
+  }
+  String substring(unsigned int from, unsigned int to = -1) const;
+
+  void replace(char find, char replacement);
+  void replace(const String &find, const String &replacement);
+  void remove(unsigned int index, unsigned int count = -1);
+  void toLowerCase();
+  void toUpperCase();
+  void trim();
+
+  long toInt() const { return atol(c_str()); }
+  float toFloat() const { return (float)toDouble(); }
+  double toDouble() const { return atof(c_str()); }
+
+private:
+  std::string text;
+};
+template <class Other> String operator+(const String &a, const Other &b) {
+  String sum(a);
+  sum += b;
+  return sum;
+}
+inline String operator+(const char *a, const String &b) { return String(a) += b; }
+template <class Number, class = std::enable_if_t<std::is_arithmetic_v<Number>>>
+String operator+(Number a, const String &b) {
+  return String(a) += b;
+}
+
+class Print;
+class Printable {
+public:
+  virtual ~Printable() {}
+  virtual size_t printTo(Print &printer) const = 0;
+};
+
+// Everything that can be written to, like Serial.
+class Print {
+public:
+  virtual ~Print() {}
+  virtual size_t write(uint8_t byte) = 0;
+  virtual size_t write(const uint8_t *bytes, size_t length);
+  size_t write(const char *text) { return text ? write((const uint8_t *)text, strlen(text)) : 0; }
+  size_t write(const char *text, size_t length) { return write((const uint8_t *)text, length); }
+  virtual int availableForWrite() { return 0; }
+  virtual void flush() {}
+
+  size_t printf(const char *format, ...) __attribute__((format(printf, 2, 3)));
+  size_t print(const String &text) { return write(text.c_str(), text.length()); }
+  size_t print(const char *text) { return write(text); }
+  size_t print(char c) { return write((uint8_t)c); }
+  size_t print(unsigned char number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(int number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(unsigned int number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(long number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(unsigned long number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(long long number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(unsigned long long number, int base = DEC) { return printNumber(String(number, base)); }
+  size_t print(double number, int decimals = 2) { return print(String(number, decimals)); }
+  size_t print(const Printable &thing) { return thing.printTo(*this); }
+
+  size_t println() { return write("\r\n"); }
+  template <class Thing> size_t println(const Thing &thing) {
+    size_t length = print(thing);
+    return length + println();
+  }
+  template <class Number> size_t println(Number number, int format) {
+    size_t length = print(number, format);
+    return length + println();
+  }
+
+private:
+  // As on the real board: capital letters here, small ones in a String.
+  size_t printNumber(String digits) { return digits.toUpperCase(), print(digits); }
+};
+
+// Everything that can also be read from.
+class Stream : public Print {
+public:
+  virtual int available() = 0;
+  virtual int read() = 0;
+  virtual int peek() = 0;
+
+  // How long the functions below wait for more, in milliseconds.
+  void setTimeout(unsigned long ms) { timeout = ms; }
+  unsigned long getTimeout() { return timeout; }
+  String readString();
+  String readStringUntil(char end);
+  size_t readBytes(char *buffer, size_t length);
+  size_t readBytes(uint8_t *buffer, size_t length) { return readBytes((char *)buffer, length); }
+  size_t readBytesUntil(char end, char *buffer, size_t length);
+  long parseInt();
+  float parseFloat();
+  bool find(const char *text);
+  bool find(char c);
+
+private:
+  unsigned long timeout = 1000;
+  int waitFor(bool isTaken);
+  String readNumber(bool hasPoint);
+};
+
+// The text that goes over the USB cable, to the Serial Monitor and back.
+class HWCDC : public Stream {
+public:
+  // USB has a speed of its own, so this number changes nothing.
+  void begin(unsigned long baud = 0) {}
+  void end() {}
+  operator bool() const { return true; }
+  int available() override;
+  int read() override;
+  int peek() override;
+  using Print::write;
+  size_t write(uint8_t byte) override;
+  size_t write(const uint8_t *bytes, size_t length) override;
+  int availableForWrite() override { return 256; }
+};
+extern HWCDC Serial;
+
 void setup();
 void loop();
 
@@ -83,10 +300,7 @@ void loop();
 #define NOT_YET(name) \
   __attribute__((unavailable(name " works on the real board, but this app can't simulate it yet")))
 
-NOT_YET("digitalRead") int digitalRead(uint8_t pin);
-NOT_YET("analogRead") uint16_t analogRead(uint8_t pin);
-NOT_YET("analogReadMilliVolts") uint32_t analogReadMilliVolts(uint8_t pin);
-NOT_YET("analogWrite") void analogWrite(uint8_t pin, int value);
+NOT_YET("analogWriteFrequency") void analogWriteFrequency(uint8_t pin, uint32_t frequency);
 NOT_YET("tone") void tone(uint8_t pin, unsigned int frequency, unsigned long duration = 0);
 NOT_YET("noTone") void noTone(uint8_t pin);
 NOT_YET("pulseIn")
@@ -94,12 +308,14 @@ unsigned long pulseIn(uint8_t pin, uint8_t state, unsigned long timeout = 100000
 NOT_YET("attachInterrupt") void attachInterrupt(uint8_t pin, void (*function)(void), int mode);
 NOT_YET("touchRead") uint32_t touchRead(uint8_t pin);
 
+// The legs D6 and D7 can talk to other devices.
 struct SerialNotYet {
-  template <class... T> NOT_YET("Serial") void begin(T...);
-  template <class... T> NOT_YET("Serial") void print(T...);
-  template <class... T> NOT_YET("Serial") void println(T...);
-  template <class... T> NOT_YET("Serial") void printf(T...);
-  NOT_YET("Serial") int available();
-  NOT_YET("Serial") int read();
+  template <class... T> NOT_YET("Serial1") void begin(T...);
+  template <class... T> NOT_YET("Serial1") void print(T...);
+  template <class... T> NOT_YET("Serial1") void println(T...);
+  template <class... T> NOT_YET("Serial1") void printf(T...);
+  template <class... T> NOT_YET("Serial1") void write(T...);
+  NOT_YET("Serial1") int available();
+  NOT_YET("Serial1") int read();
 };
-extern SerialNotYet Serial;
+extern SerialNotYet Serial1;

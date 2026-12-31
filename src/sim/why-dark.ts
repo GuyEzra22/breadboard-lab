@@ -1,5 +1,5 @@
 import type { FindPart, Item } from '../board/circuit';
-import type { Memory, PinState, PinStates } from './model';
+import type { Memory, PinState, PinStates, SteadyState } from './model';
 import { bitsOnly, outputsOff, outputsOn } from './models/shift-register';
 import { simulate, type Conditions, type Simulation } from './simulate';
 import type { Solution } from './solver';
@@ -110,8 +110,10 @@ const batteryFor = ({ id }: Item): Item => ({
   props: { volts: 9 },
 });
 
-function pinText(leg: string, needed: PinState, now?: PinState): string {
+function pinText(leg: string, needed: SteadyState, now?: PinState): string {
   const value = needed.toUpperCase();
+  if (typeof now === 'number')
+    return `Your code switches ${leg} on and off very fast. The LED lights up while it’s ${value}.`;
   if (now === 'high' || now === 'low')
     return `Your code has ${leg} at ${now.toUpperCase()} now. The LED lights up at ${value}.`;
   return `Your code doesn’t switch ${leg} yet. Write pinMode(${leg}, OUTPUT); in setup() and digitalWrite(${leg}, ${value}); in loop(), then press Upload.`;

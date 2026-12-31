@@ -9,30 +9,70 @@ export interface PinChange {
   state?: PinState;
 }
 
+/** What the bench knows about the pins, for a program that reads them. */
+export interface PinVolts {
+  /** By pin number. null when nothing holds the pin at a voltage. */
+  volts: ReadonlyMap<number, number | null>;
+  /** True while they change by themselves, like with a capacitor. */
+  isChanging: boolean;
+  /** How many of the program's own changes are in them. */
+  applied: number;
+}
+
 /** Where each number is. */
 const LIMIT = 0; // The app lets the program run up to here.
 const FLOOR = 1; // The app is already here. A program that was busy thinking goes on from this time.
 const HORIZON = 2; // The program promises that nothing more happens before this.
 const WRITTEN = 3; // How many changes the program has written so far.
 const READ = 4; // How many of them the app has read.
-const CHANGES = 5;
+const APPLIED = 5; // How many of them are in the voltages below.
+const CHANGING = 6; // 1 while the voltages change by themselves.
+const ASKED = 7; // How often the program has asked for the voltages of this very moment.
+const ANSWERED = 8; // How often it got them.
+const PRINTED = 9; // How many bytes of text the program has written so far.
+const SHOWN = 10; // How many of them the app has taken.
+const TYPED = 11; // How many bytes the person has sent to the program.
+const HEARD = 12; // How many of them the program has read.
+const VOLTS = 13; // For each pin, in microvolts.
+const PINS = 64;
+const CHANGES = VOLTS + PINS;
 const ROOM = 4096;
+const INPUT = CHANGES + ROOM;
+const INPUT_ROOM = 1024;
+const CELLS = INPUT + INPUT_ROOM;
+const TEXT_ROOM = 65536;
 
-const STATES: (PinState | undefined)[] = [undefined, 'high', 'low', 'pullup', 'pulldown'];
-// One change in one number: the time, 8 bits for the pin, 8 bits for its state.
-const pack = ({ micros, gpio, state }: PinChange) =>
-  (BigInt(micros) << 16n) | BigInt((gpio << 8) | STATES.indexOf(state));
-const unpack = (packed: bigint): PinChange => ({
-  micros: Number(packed >> 16n),
-  gpio: Number((packed >> 8n) & 255n),
-  state: STATES[Number(packed & 255n)],
-});
+const LOOSE = -(2n ** 62n);
+/** The voltages of a circuit that changes by itself may be this old, in microseconds. */
+const OLDEST = 1000;
+
+const STATES: (PinState | undefined)[] = [undefined, 'high', 'low', 'pullup', 'pulldown', 'input'];
+const DIMMED = 7;
+const FULL = 4095;
+// One change in one number: the time, 6 bits for the pin, 3 bits for its state, and 12 bits for how much
+// of the time a dimmed pin is high.
+const pack = ({ micros, gpio, state }: PinChange) => {
+  const isDimmed = typeof state === 'number';
+  const kind = isDimmed ? DIMMED : STATES.indexOf(state);
+  const share = isDimmed ? Math.round(state * FULL) : 0;
+  return (BigInt(micros) << 21n) | BigInt((gpio << 15) | (kind << 12) | share);
+};
+const unpack = (packed: bigint): PinChange => {
+  const kind = Number((packed >> 12n) & 7n);
+  return {
+    micros: Number(packed >> 21n),
+    gpio: Number((packed >> 15n) & 63n),
+    state: kind === DIMMED ? Number(packed & 4095n) / FULL : STATES[kind],
+  };
+};
 
 export class Link {
   private cells: BigInt64Array;
+  private text: Uint8Array;
 
-  constructor(readonly memory = new SharedArrayBuffer((CHANGES + ROOM) * 8)) {
-    this.cells = new BigInt64Array(memory);
+  constructor(readonly memory = newMemory()) {
+    this.cells = new BigInt64Array(memory, 0, CELLS);
+    this.text = new Uint8Array(memory, CELLS * 8, TEXT_ROOM);
   }
 
   private get(cell: number) {
@@ -65,7 +105,90 @@ export class Link {
     return changes;
   }
 
+  get isAsking() {
+    return this.get(ASKED) > this.get(ANSWERED);
+  }
+  publish({ volts, isChanging, applied }: PinVolts) {
+    for (const [gpio, value] of volts)
+      Atomics.store(
+        this.cells,
+        VOLTS + gpio,
+        value === null ? LOOSE : BigInt(Math.round(value * 1e6)),
+      );
+    this.set(CHANGING, Number(isChanging));
+    this.set(APPLIED, applied);
+  }
+  answer() {
+    this.set(ANSWERED, this.get(ASKED));
+    Atomics.notify(this.cells, ANSWERED);
+  }
+  /** What the program has printed since the last call. */
+  takeText(): Uint8Array<ArrayBuffer> {
+    const from = this.get(SHOWN);
+    const to = this.get(PRINTED);
+    const bytes = Uint8Array.from({ length: to - from }, (_, i) =>
+      Atomics.load(this.text, (from + i) % TEXT_ROOM),
+    );
+    this.set(SHOWN, to);
+    Atomics.notify(this.cells, SHOWN);
+    return bytes;
+  }
+  /** Sends text to the program. What doesn't fit is lost, like on the real board. */
+  type(bytes: Uint8Array) {
+    const typed = this.get(TYPED);
+    const room = INPUT_ROOM - (typed - this.get(HEARD));
+    const fitting = bytes.subarray(0, room);
+    fitting.forEach((byte, i) => this.set(INPUT + ((typed + i) % INPUT_ROOM), byte));
+    this.set(TYPED, typed + fitting.length);
+  }
+
   // ---------- the program's side
+  /**
+   * The voltage on a pin at this time, or null when nothing holds it. When something could have changed
+   * since the bench last looked, the program stops here until it has looked again.
+   */
+  volts(gpio: number, micros: number): number | null {
+    const isOld = this.get(CHANGING) === 1 && micros - this.floor > OLDEST;
+    if (this.get(APPLIED) < this.get(WRITTEN) || isOld) this.ask(micros);
+    const value = Atomics.load(this.cells, VOLTS + gpio);
+    return value === LOOSE ? null : Number(value) / 1e6;
+  }
+  private ask(micros: number) {
+    this.set(HORIZON, micros);
+    const asked = this.get(ASKED) + 1;
+    this.set(ASKED, asked);
+    for (;;) {
+      const answered = this.get(ANSWERED);
+      if (answered >= asked) return;
+      Atomics.wait(this.cells, ANSWERED, BigInt(answered));
+    }
+  }
+  print(bytes: Uint8Array) {
+    let printed = this.get(PRINTED);
+    for (const byte of bytes) {
+      for (;;) {
+        const shown = this.get(SHOWN);
+        if (printed - shown < TEXT_ROOM) break;
+        this.set(PRINTED, printed);
+        Atomics.wait(this.cells, SHOWN, BigInt(shown));
+      }
+      Atomics.store(this.text, printed % TEXT_ROOM, byte);
+      printed++;
+    }
+    this.set(PRINTED, printed);
+  }
+  /** How many typed bytes the program hasn't read yet. */
+  get waiting() {
+    return this.get(TYPED) - this.get(HEARD);
+  }
+  /** The next typed byte, or -1. */
+  hear(isTaken: boolean): number {
+    if (!this.waiting) return -1;
+    const heard = this.get(HEARD);
+    if (isTaken) this.set(HEARD, heard + 1);
+    return this.get(INPUT + (heard % INPUT_ROOM));
+  }
+
   get floor() {
     return this.get(FLOOR);
   }
@@ -92,4 +215,13 @@ export class Link {
       Atomics.wait(this.cells, LIMIT, BigInt(limit));
     }
   }
+}
+
+function newMemory() {
+  const memory = new SharedArrayBuffer(CELLS * 8 + TEXT_ROOM);
+  const cells = new BigInt64Array(memory, 0, CELLS);
+  // Nothing is known about the pins yet, so the first read has to ask.
+  cells[APPLIED] = -1n;
+  cells.fill(LOOSE, VOLTS, VOLTS + PINS);
+  return memory;
 }

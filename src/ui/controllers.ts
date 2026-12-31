@@ -2,7 +2,8 @@
 import type { Item } from '../board/circuit';
 import { compile } from '../code/compile';
 import type { Problem } from '../code/problems';
-import type { RunnerStart, RunnerStopped } from '../code/runner.worker';
+import type { RunnerMessage, RunnerStart } from '../code/runner.worker';
+import { SerialLog } from '../code/serial-log';
 import { NEW_SKETCH, type Files, type Sketch } from '../code/sketch';
 import { partDef } from '../parts';
 import type { ControllerDef } from '../parts/types';
@@ -13,6 +14,8 @@ interface Program {
   state: 'starting' | 'running' | 'stopped';
   /** Why it stopped by itself. */
   reason?: string;
+  /** What it said about its pins, until someone has read it. */
+  notes: string[];
 }
 
 const controllerOf = (item: Item): ControllerDef | undefined => partDef(item.part)?.controller;
@@ -20,7 +23,22 @@ const controllerOf = (item: Item): ControllerDef | undefined => partDef(item.par
 export class Controllers {
   private programs = new Map<string, Program>();
 
-  constructor(private app: App) {}
+  private logs = new Map<string, SerialLog>();
+
+  constructor(private app: App) {
+    app.programs.onText = (id, bytes) => this.serial(id).add(bytes);
+  }
+
+  /** What a board has printed. It stays when the board starts again, like in the Arduino editor. */
+  serial(id: string): SerialLog {
+    const log = this.logs.get(id) ?? new SerialLog();
+    this.logs.set(id, log);
+    return log;
+  }
+  /** Sends one line to the program. */
+  type(id: string, line: string) {
+    this.app.programs.type(id, `${line}\n`);
+  }
 
   sketch(id: string): Sketch {
     return this.app.editor.circuit.code?.[id] ?? { files: NEW_SKETCH };
@@ -57,6 +75,7 @@ export class Controllers {
   }
   stopAll() {
     for (const id of this.programs.keys()) this.stop(id);
+    this.logs.clear();
   }
 
   /** Builds the program. Returns why it failed, or an empty list. */
@@ -85,7 +104,7 @@ export class Controllers {
 
   private async start(id: string, controller: ControllerDef, code: Files) {
     const { app } = this;
-    const program: Program = { code, state: 'starting' };
+    const program: Program = { code, state: 'starting', notes: [] };
     this.programs.set(id, program);
     const fail = (reason: string) => {
       if (this.programs.get(id) !== program) return;
@@ -110,9 +129,16 @@ export class Controllers {
       const worker = new Worker(new URL('../code/runner.worker.ts', import.meta.url), {
         type: 'module',
       });
-      worker.onmessage = ({ data }: MessageEvent<RunnerStopped>) => fail(crashText(data.reason));
+      worker.onmessage = ({ data }: MessageEvent<RunnerMessage>) => {
+        if ('reason' in data) {
+          fail(crashText(data.reason));
+          return;
+        }
+        program.notes.push(data.note);
+        app.changed();
+      };
       worker.onerror = () => fail('The program could not start. Reload the page and try again.');
-      worker.postMessage({ program: result.program, memory } satisfies RunnerStart);
+      worker.postMessage({ program: result.program, memory, controller } satisfies RunnerStart);
       return () => worker.terminate();
     });
     program.state = 'running';

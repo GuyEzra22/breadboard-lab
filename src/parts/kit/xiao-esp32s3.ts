@@ -13,7 +13,7 @@ const back = (position: number, id: string, info: string): PinDef => ({
   at: [position, -6],
 });
 
-const CODE_PIN = 'Your code can switch it.';
+const CODE_PIN = 'Your code can switch it or read it.';
 const analog = (name: string) => `${CODE_PIN} It can also measure a voltage, as ${name}.`;
 
 // Pin numbers: pins_arduino.h for the XIAO_ESP32S3 in Espressif's Arduino core.
@@ -21,6 +21,11 @@ const controller: ControllerDef = {
   name: 'XIAO',
   gpio: { D0: 1, D1: 2, D2: 3, D3: 4, D4: 5, D5: 6, D6: 43, D7: 44, D8: 7, D9: 8, D10: 9 },
   led: { gpio: 21, litWhen: 'low' },
+  // The datasheet promises LOW up to 0.8V and HIGH from 2.5V. In between it can be either, so this is
+  // the middle.
+  highFrom: 1.65,
+  // ESP-IDF's page about the ADC: with the setting that Arduino uses, the ESP32-S3 measures up to 3.1V.
+  analog: { legs: ['D0', 'D1', 'D2', 'D3', 'D4', 'D5', 'D8', 'D9', 'D10'], fullVolts: 3.1 },
   pinNames: {
     A0: 1,
     A1: 2,

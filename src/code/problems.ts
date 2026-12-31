@@ -26,10 +26,6 @@ const HINTS: [pattern: RegExp, hint: string | ((name: string) => string)][] = [
     /^use of undeclared identifier '(.+?)'$/,
     name => `C++ doesn’t know the name “${name}”. Check the spelling, or create it first.`,
   ],
-  [
-    /^unknown type name 'String'/,
-    'The app doesn’t have Arduino’s String yet. Add #include <string> at the top and use std::string.',
-  ],
   [/did you mean '(.+?)'/, name => `Did you mean ${name}? Capital letters count too.`],
   [/^too few arguments/, 'This function needs more values between ( and ).'],
   [/^too many arguments/, 'This function takes fewer values between ( and ).'],

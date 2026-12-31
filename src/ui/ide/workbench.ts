@@ -3,7 +3,7 @@
 import type { Problem } from '../../code/problems';
 import { isSameCode, MAIN_FILE, type Files } from '../../code/sketch';
 import { partDef } from '../../parts';
-import type { App } from '../app';
+import { legVolts, type App } from '../app';
 import { $, el, iconButton, row } from '../dom';
 import { icon } from '../icons';
 import type { Interaction } from '../interaction';
@@ -424,13 +424,21 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     queueMicrotask(() => togglePanel('output'));
   }
 
+  /** What changes all the time while the code runs. */
+  function showLive() {
+    if (!id) return;
+    const board = id;
+    const states = controllers.isOn(board) ? app.programs.pins.get(board) : undefined;
+    side.showPins(def().controller!, states, leg => legVolts(app.sim, board, leg));
+  }
+
   function show() {
     id = app.codeOf;
     root.hidden = !id;
     document.body.classList.toggle('coding', !!id);
     document.body.classList.toggle('code-full', !!id && isFull());
     if (!id) return;
-    const { name, controller } = def();
+    const { name } = def();
     const newScope = `${editor.circuit.id}/${id}`;
     if (newScope !== scope) startOver(newScope);
 
@@ -464,7 +472,7 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     boardName.textContent = `${name} ${isPlugged ? 'on USB' : 'not connected'}`;
     tabs.replaceChildren(...openTabs.map(tab));
     side.showFiles(files(), active);
-    side.showPins(controller!, app.programs.pins.get(id), controllers.isOn(id));
+    showLive();
     showPlace();
     showCounts();
   }
@@ -484,9 +492,7 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
   }
 
   app.onChange(show);
-  app.onReadings(() => {
-    if (id) side.showPins(def().controller!, app.programs.pins.get(id), controllers.isOn(id));
-  });
+  app.onReadings(showLive);
   editor.onCodeChange(() => {
     if (!id) return;
     text?.load(files());

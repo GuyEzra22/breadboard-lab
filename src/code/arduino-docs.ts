@@ -7,11 +7,17 @@ const DOCS: Record<string, string> = {
   digitalWrite:
     'Switches a pin to `HIGH` (3.3V) or `LOW` (0V). The pin has to be an `OUTPUT` first.\n\n```cpp\ndigitalWrite(D0, HIGH);\n```',
   digitalRead:
-    'Tells whether a pin is `HIGH` or `LOW` right now.\n\n*Not simulated in this app yet.*',
+    'Tells whether a pin is `HIGH` or `LOW` right now. For a button between the pin and GND, use `INPUT_PULLUP`. It’s `LOW` while pressed.\n\n```cpp\nif (digitalRead(D1) == LOW) {\n  // pressed\n}\n```',
   analogRead:
-    'Measures the voltage on a pin, as a number from 0 (0V) to 4095 (about 3.3V).\n\n*Not simulated in this app yet.*',
+    'Measures the voltage on a pin, as a number from 0 (0V) to 4095 (about 3.1V and up). On the real board, the number jumps around a little.\n\n```cpp\nint value = analogRead(A0);\n```',
+  analogReadMilliVolts:
+    'Measures the voltage on a pin, in millivolts. 1000 is 1V. It goes up to about 3100.',
+  analogReadResolution:
+    'Says how many bits the numbers of `analogRead()` have. 12 bits is 0 to 4095, and 10 bits is 0 to 1023.',
   analogWrite:
-    'Switches a pin on and off very fast, so an LED looks dimmer. 0 is off and 255 is fully on.\n\n*Not simulated in this app yet.*',
+    'Switches a pin on and off very fast, so an LED looks dimmer. 0 is off and 255 is fully on. It needs no `pinMode()`.\n\n```cpp\nanalogWrite(D0, 128);\n```',
+  analogWriteResolution:
+    'Says how many bits the numbers for `analogWrite()` have. 8 bits is 0 to 255.',
   delay:
     'Waits this many milliseconds. 1000 is one second. Nothing else in your code runs meanwhile.',
   delayMicroseconds: 'Waits this many microseconds. 1000 of them are one millisecond.',
@@ -19,6 +25,7 @@ const DOCS: Record<string, string> = {
     'How many milliseconds the program has been running. Use it to do several things at once, without `delay()`.',
   micros:
     'How many microseconds the program has been running. It starts again at 0 after about 71 minutes.',
+  shiftIn: 'Reads one byte from a chip, one bit at a time.',
   shiftOut: 'Sends one byte to a chip like the 74HC595, one bit at a time.',
   random: 'Gives a random number. `random(6)` is 0 to 5, and `random(1, 7)` is 1 to 6.',
   randomSeed:
@@ -27,7 +34,18 @@ const DOCS: Record<string, string> = {
   constrain: 'Keeps a number between a smallest and a largest value.',
   bitRead: 'Reads one bit of a number. Bit 0 is the one on the right.',
   bitWrite: 'Changes one bit of a number.',
-  Serial: 'Sends text to the computer over USB.\n\n*Not simulated in this app yet.*',
+  Serial:
+    'Sends text to the computer over USB, and reads what you type in the Serial Monitor. Start it with `Serial.begin(115200);` in `setup()`.',
+  print: 'Writes a text or a number, and stays on the same line.',
+  println: 'Writes a text or a number, and then starts a new line.',
+  printf:
+    'Writes a text with values in it. `%d` is a whole number, `%.2f` one with 2 decimals, `%s` a text.\n\n```cpp\nSerial.printf("Light: %d\\n", value);\n```',
+  available: 'How many letters are waiting to be read.',
+  readStringUntil:
+    "Reads text up to this letter. The Serial Monitor ends each line with `\\n`.\n\n```cpp\nString line = Serial.readStringUntil('\\n');\n```",
+  parseInt: 'Reads the next whole number from the text that was sent.',
+  String: 'Text that can grow and change. `"Light: " + String(5)` puts two together.',
+  F: 'Saves memory on the real board. It changes nothing in what is printed.',
   HIGH: 'The pin is at 3.3V.',
   LOW: 'The pin is at 0V, the same as GND.',
   OUTPUT: 'For `pinMode()`: your code switches this pin.',

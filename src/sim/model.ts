@@ -16,14 +16,18 @@ export interface PartInput {
   /** What a chip knows from a moment ago. Empty when it was just switched on. */
   memory: Memory;
   /** What the person's code does with each leg right now. */
-  pins: PinStates;
+  pins: Readonly<Record<string, SteadyState | undefined>>;
+  /** The same, but it says when a leg is switched too fast to see. */
+  signals: PinStates;
 }
 
 /**
  * high: joined to the chip's 3.3V. low: joined to its GND. pullup and pulldown: the same, but so weakly
- * that anything else on the leg wins. A leg that isn't listed is let go.
+ * that anything else on the leg wins. input: the code only reads it. A leg that isn't listed isn't used.
  */
-export type PinState = 'high' | 'low' | 'pullup' | 'pulldown';
+export type SteadyState = 'high' | 'low' | 'pullup' | 'pulldown' | 'input';
+/** A number is a leg that is switched very fast: from 0 to 1, how much of the time it is high. */
+export type PinState = SteadyState | number;
 /** By leg. The light on the board is under LED. */
 export type PinStates = Readonly<Record<string, PinState | undefined>>;
 
@@ -49,6 +53,8 @@ export interface Reading {
   light?: number;
   /** The color of that light, for parts that can change it. */
   color?: string;
+  /** For parts with several lights in one: how strong each is. */
+  colors?: number[];
   /** beep: a steady tone. click: one click each time this starts or ends. */
   sound?: 'beep' | 'click';
   /** What it's doing, in simple words. */
