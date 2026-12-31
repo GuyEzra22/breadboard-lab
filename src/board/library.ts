@@ -21,6 +21,9 @@ export interface Settings {
   night: boolean;
   sound: boolean;
   dots: boolean;
+  music: 'off' | 'lofi' | 'calm' | 'rain';
+  /** From 0 to 100. */
+  musicVolume: number;
 }
 const DEFAULT_SETTINGS: Settings = {
   splitRails: false,
@@ -28,6 +31,8 @@ const DEFAULT_SETTINGS: Settings = {
   night: false,
   sound: true,
   dots: true,
+  music: 'off',
+  musicVolume: 50,
 };
 
 const INDEX = 'bbl:index';

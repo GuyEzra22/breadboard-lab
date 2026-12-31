@@ -5,6 +5,7 @@ import type { App } from './app';
 import type { Circuits } from './circuits';
 import type { Coach } from './coach';
 import type { Interaction } from './interaction';
+import { MOODS, pickMusic } from './music-menu';
 import type { Command } from './palette';
 import type { Toggles } from './toolbar';
 
@@ -37,6 +38,9 @@ export function allCommands(sources: Sources): Command[] {
     command('Current dots', toggles.dots),
     command('Power on or off', toggles.power),
     command('Sound', toggles.sound),
+    ...MOODS.map(([mood, name]) =>
+      command(mood === 'off' ? name : `Music: ${name}`, () => pickMusic(app, mood)),
+    ),
     command('Clear the board', () => act.clearBoard()),
     command('New circuit', circuits.startNew),
     command('My circuits', openGallery),
