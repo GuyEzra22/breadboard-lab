@@ -19,7 +19,7 @@ The browser opens by itself. After the install, everything works offline. The C+
 
 Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons, pin headers and the XIAO ESP32S3.
 
-The XIAO runs real C++, written the Arduino way. So far your code can use `pinMode`, `digitalWrite`, `delay`, `millis`, `micros` and `random`. For the rest, like `digitalRead` and `Serial`, the app says that it isn’t simulated yet. Open the example "Blink with code" to try it.
+The XIAO runs real C++, written the Arduino way. Your code can switch pins, read buttons, measure knobs and sensors, dim LEDs, and send text to the Serial Monitor and back. For what isn’t there yet, like `tone` and `attachInterrupt`, the app says so. Open the example "Blink with code" to start, and then the other ones with code.
 
 The code editor is the one from VS Code. It sits next to the bench or fills the window, and it has files, completion, live error checking, a formatter and seven color themes.
 

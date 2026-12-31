@@ -8,7 +8,7 @@ import { $, el, iconButton, row } from '../dom';
 import { icon } from '../icons';
 import type { Interaction } from '../interaction';
 import { LEAST_BENCH_WIDTH, LEAST_CODE_WIDTH } from '../layout';
-import { outputPanel } from './output-panel';
+import { outputPanel, type PanelTab } from './output-panel';
 import { fileBadge, sidebar, toolButton } from './sidebar';
 import type { TextEditor } from './text-editor';
 import { themeMenu } from './theme-menu';
@@ -35,6 +35,9 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
   let problems: Problem[] | null = null;
   let building: Build | null = null;
   let lastState = '';
+  /** The Serial Monitor opens by itself the first time that a program prints something. */
+  let isFirstText = false;
+  let textBefore = 0;
   let cursor = { line: 1, column: 1 };
   let text: TextEditor | null = null;
   let isLoadingText = false;
@@ -52,7 +55,11 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     { className: 'ide-text' },
     el('p', { textContent: 'Opening the editor…' }),
   );
-  const panel = outputPanel(goTo, () => togglePanel());
+  const panel = outputPanel({
+    goTo,
+    close: () => togglePanel(),
+    send: line => controllers.type(id!, line),
+  });
   const side = sidebar({
     open: openFile,
     add: name => {
@@ -159,7 +166,7 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     }
   }
   async function createText() {
-    const [{ TextEditor, ctrl }] = await Promise.all([
+    const [{ TextEditor, ctrl, ctrlShift }] = await Promise.all([
       import('./text-editor'),
       // It measures its letters once, so the font has to be there by then.
       import('@fontsource/jetbrains-mono/latin-400.css'),
@@ -192,6 +199,12 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
       },
       { id: 'files', label: 'Show or hide the files', keys: ctrl('B'), run: toggleSide },
       { id: 'panel', label: 'Show or hide the output', keys: ctrl('J'), run: () => togglePanel() },
+      {
+        id: 'serial',
+        label: 'Open the Serial Monitor',
+        keys: ctrlShift('M'),
+        run: () => togglePanel('serial'),
+      },
       { id: 'full', label: 'Full screen on or off', keys: [], run: toggleFull },
       { id: 'theme', label: 'Color theme', keys: [], run: themes.open },
       { id: 'new', label: 'New file', keys: [], run: addFile },
@@ -301,7 +314,11 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
       togglePanel('problems');
     } else {
       panel.write(`Built in ${seconds} s.`, 'good');
-      if (kind === 'upload') panel.write(`Uploaded to the ${name}.`, 'good');
+      if (kind === 'upload') {
+        panel.write(`Uploaded to the ${name}.`, 'good');
+        isFirstText = true;
+        textBefore = controllers.serial(board).version;
+      }
       checkSoon();
     }
     show();
@@ -317,7 +334,7 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     app.changeSettings({ codeSidebar: !app.settings.codeSidebar });
   }
   /** Without a tab it switches the panel on or off. With one, it makes sure that tab is there. */
-  function togglePanel(tab?: 'problems' | 'output') {
+  function togglePanel(tab?: PanelTab) {
     if (tab) panel.show(tab);
     const isWanted = !!tab || !app.settings.codePanel;
     if (isWanted !== app.settings.codePanel) app.changeSettings({ codePanel: isWanted });
@@ -428,8 +445,15 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
   function showLive() {
     if (!id) return;
     const board = id;
-    const states = controllers.isOn(board) ? app.programs.pins.get(board) : undefined;
-    side.showPins(def().controller!, states, leg => legVolts(app.sim, board, leg));
+    const isOn = controllers.isOn(board);
+    side.showPins(def().controller!, isOn ? app.programs.pins.get(board) : undefined, leg =>
+      legVolts(app.sim, board, leg),
+    );
+    const log = controllers.serial(board);
+    panel.showSerial(log, controllers.program(board)?.state === 'running');
+    if (!isFirstText || log.isEmpty || log.version === textBefore) return;
+    isFirstText = false;
+    if (panel.tab() === 'output') togglePanel('serial');
   }
 
   function show() {
@@ -472,6 +496,7 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     boardName.textContent = `${name} ${isPlugged ? 'on USB' : 'not connected'}`;
     tabs.replaceChildren(...openTabs.map(tab));
     side.showFiles(files(), active);
+    for (const note of controllers.program(id)?.notes.splice(0) ?? []) panel.write(note, 'note');
     showLive();
     showPlace();
     showCounts();
@@ -482,6 +507,8 @@ export function workbench(app: App, act: Interaction, saveCircuit: () => boolean
     active = MAIN_FILE;
     openTabs = [MAIN_FILE];
     lastState = '';
+    isFirstText = true;
+    textBefore = 0;
     showProblems(null);
     if (text) {
       text.clear();

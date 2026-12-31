@@ -171,3 +171,4 @@ export class TextEditor {
 
 const { KeyMod, KeyCode } = monaco;
 export const ctrl = (letter: 'R' | 'U' | 'B' | 'J') => [KeyMod.CtrlCmd | KeyCode[`Key${letter}`]];
+export const ctrlShift = (letter: 'M') => [KeyMod.CtrlCmd | KeyMod.Shift | KeyCode[`Key${letter}`]];
