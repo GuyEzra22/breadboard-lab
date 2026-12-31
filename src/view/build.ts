@@ -134,6 +134,16 @@ export function decal(
   return mesh;
 }
 
+/** The room a part takes up. A long cable (marked `isCable`) doesn't count: the part itself is elsewhere. */
+export function boundsOf(root: THREE.Object3D) {
+  const bounds = new THREE.Box3();
+  root.updateWorldMatrix(false, true);
+  root.traverse(object => {
+    if (object instanceof THREE.Mesh && !object.userData.isCable) bounds.expandByObject(object);
+  });
+  return bounds;
+}
+
 /** Frees what a removed part used. Shared materials stay: only those marked `own` belong to one part. */
 export function dispose(root: THREE.Object3D) {
   root.traverse(object => {

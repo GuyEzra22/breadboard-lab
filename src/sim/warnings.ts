@@ -85,7 +85,36 @@ export function boardWarnings(items: Item[], find: FindPart, split: boolean): Wa
       }));
   }
 
-  return [...bypassed(), ...withoutResistor(), ...moduleReversed(), ...voltagesJoined()];
+  /** A power supply module and a USB cable that push into the same piece of metal. */
+  function sourcesJoined(): Warning[] {
+    const controllers = items.filter(item => modelOf(item) === 'microcontroller' && item.props.usb);
+    return controllers.flatMap(controller =>
+      modules
+        .filter(module =>
+          ['5V', '3V3'].some(output =>
+            ['5V-1', '3V-1'].some(
+              source =>
+                module.props.on && joined(leg(controller, output), postLoc(module.id, source)),
+            ),
+          ),
+        )
+        .map(module => ({
+          id: `${controller.id}/sources`,
+          level: 'danger',
+          title: 'Two power sources are joined',
+          text: 'The power module and the USB cable both feed the same metal. They can push current into each other, and into your computer. Use one of them. Only their − sides may be joined.',
+          items: [controller.id, module.id],
+        })),
+    );
+  }
+
+  return [
+    ...bypassed(),
+    ...withoutResistor(),
+    ...moduleReversed(),
+    ...voltagesJoined(),
+    ...sourcesJoined(),
+  ];
 }
 
 const partName = (item: Item, find: FindPart) =>

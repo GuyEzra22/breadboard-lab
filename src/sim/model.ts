@@ -15,7 +15,17 @@ export interface PartInput {
   pressed: boolean;
   /** What a chip knows from a moment ago. Empty when it was just switched on. */
   memory: Memory;
+  /** What the person's code does with each leg right now. */
+  pins: PinStates;
 }
+
+/**
+ * high: joined to the chip's 3.3V. low: joined to its GND. pullup and pulldown: the same, but so weakly
+ * that anything else on the leg wins. A leg that isn't listed is let go.
+ */
+export type PinState = 'high' | 'low' | 'pullup' | 'pulldown';
+/** By leg. The light on the board is under LED. */
+export type PinStates = Readonly<Record<string, PinState | undefined>>;
 
 /** What a chip keeps from one moment to the next. */
 export type Memory = Readonly<Record<string, string | boolean>>;
@@ -43,6 +53,8 @@ export interface Reading {
   sound?: 'beep' | 'click';
   /** What it's doing, in simple words. */
   text?: string;
+  /** For parts that run code: true while they have enough power to run. */
+  isPowered?: boolean;
 }
 
 export interface Warning {

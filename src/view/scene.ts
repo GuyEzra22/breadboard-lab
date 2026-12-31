@@ -7,7 +7,7 @@ import type { PartDef, Props } from '../parts/types';
 import type { Flow, Simulation } from '../sim/simulate';
 import { Bench } from './bench';
 import { BoardView } from './board';
-import { H, STRIP_HEIGHT, V } from './build';
+import { boundsOf, H, STRIP_HEIGHT, V } from './build';
 import { CameraRig, type Insets, type Shot } from './camera';
 import { Effects } from './effects';
 import { FlowView, type FlowPath } from './flow';
@@ -52,6 +52,8 @@ export class SceneView {
   private ray = new THREE.Raycaster();
   private selectedId: string | null = null;
   private secondsAwake = 2;
+  /** True while something covers the whole view, so there is nothing to draw. */
+  isCovered = false;
   private isOpening = false;
 
   constructor(
@@ -266,7 +268,7 @@ export class SceneView {
   topOf(id: string) {
     const part = this.parts.drawn.get(id);
     if (!part?.group.visible) return null;
-    const bounds = new THREE.Box3().setFromObject(part.group);
+    const bounds = boundsOf(part.group);
     const point = bounds.getCenter(V(0, 0, 0));
     point.y = bounds.max.y;
     return this.rig.toScreen(point);
@@ -301,7 +303,7 @@ export class SceneView {
     return this.rig.frame(V(-0.16, 1, 0.92), V(middle, 1, 0.6), width + 6, 31);
   }
   private closeUp({ group }: DrawnPart): Shot {
-    const bounds = new THREE.Box3().setFromObject(group);
+    const bounds = boundsOf(group);
     const size = Math.max(11, bounds.getSize(V(0, 0, 0)).length() * 1.4);
     return this.rig.frame(V(-0.3, 0.75, 1), bounds.getCenter(V(0, 0, 0)), size, size * 0.8);
   }
@@ -321,7 +323,7 @@ export class SceneView {
   reveal(id: string) {
     const part = this.parts.drawn.get(id);
     if (!part) return;
-    const { min, max } = new THREE.Box3().setFromObject(part.group);
+    const { min, max } = boundsOf(part.group);
     const isClear = [min, max].every(point => this.rig.isInFreePart(this.rig.toScreen(point)));
     if (!isClear) this.view('home');
   }
@@ -450,7 +452,7 @@ export class SceneView {
 
     if (changing.includes(true)) this.wakeWithShadows(0.2);
     if (moving.includes(true)) this.wake(0.2);
-    if (this.secondsAwake <= 0) return;
+    if (this.secondsAwake <= 0 || this.isCovered) return;
     this.secondsAwake -= seconds;
     this.effects.render(seconds, realSeconds);
     this.placeTags();

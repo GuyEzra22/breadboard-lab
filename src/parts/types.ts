@@ -58,6 +58,20 @@ export type Category =
   | 'Boards and connectors'
   | 'Other parts';
 
+/** What the app must know about a part that runs the person's code. */
+export interface ControllerDef {
+  /** The short name for texts. */
+  name: string;
+  /** The number the chip uses for each leg that code can control. */
+  gpio: Record<string, number>;
+  /** The little light on the board that code can switch. */
+  led: { gpio: number; litWhen: 'high' | 'low' };
+  /** The names a sketch can use, on top of the legs' own names. */
+  pinNames: Record<string, number>;
+  /** Says which board this is, for code that asks. */
+  defines: string[];
+}
+
 export interface PartDef {
   id: string;
   name: string;
@@ -97,6 +111,7 @@ export interface PartDef {
   };
   shape?: { kind: string; [key: string]: unknown };
   sim?: { model: string; [key: string]: unknown };
+  controller?: ControllerDef;
   /** For parts the person added: what they filled in. */
   own?: OwnPart;
   /** Set while the part can't be placed yet: the build phase that adds it. */

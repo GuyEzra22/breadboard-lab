@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { defaultOffsets } from '../board/placement';
 import type { PartDef, Props } from '../parts/types';
-import { dispose, V } from './build';
+import { boundsOf, dispose, V } from './build';
 import { buildPart } from './shape';
 
 interface Size {
@@ -122,8 +122,6 @@ export class Studio {
     canvas.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0);
   }
 }
-
-const boundsOf = (object: THREE.Object3D) => new THREE.Box3().setFromObject(object);
 
 /** One part resting on the ground around (0, 0). Tall parts and wires lie on their side. */
 function lyingPart(def: PartDef): THREE.Group {
