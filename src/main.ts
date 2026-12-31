@@ -12,6 +12,7 @@ import { alerts } from './ui/alerts';
 import { App } from './ui/app';
 import { buzzers } from './ui/buzzers';
 import { circuits as circuitActions } from './ui/circuits';
+import { clock } from './ui/clock';
 import { coach } from './ui/coach';
 import { allCommands } from './ui/commands';
 import { contextBar } from './ui/context-bar';
@@ -76,9 +77,10 @@ function refreshScene() {
   scene.show(sim, pressed, settings.dots);
   updateLayout(scene);
 }
-app.onChange(refreshScene);
+app.onReadings(refreshScene);
 // After refreshScene, which passes on whether the app is muted.
 buzzers(app);
+clock(app);
 addEventListener('resize', () => updateLayout(scene));
 scene.onFrame = bar.follow;
 

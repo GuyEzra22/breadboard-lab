@@ -19,6 +19,8 @@ const IDLE_AMPS = 0.005;
 const MIN_INPUT_VOLTS = 6.5;
 const MAX_INPUT_VOLTS = 12.2; // 12V, with a little room for rounding
 const MAX_OUTPUT_AMPS = 0.7;
+/** With nothing plugged in, a full capacitor on the board can still put a tiny voltage here. */
+const UNPLUGGED_VOLTS = 0.01;
 
 type Side = 'front' | 'back';
 const PLUS_LEGS: Record<Side, [string, string]> = {
@@ -82,7 +84,8 @@ const model: Model = {
     ...MINUS_LEGS.map((leg): [string, string, string] => [leg, 'in-', leg]),
   ],
   reading(part, answers) {
-    const volts = voltsAcross(part, answers, 'in+', 'in-');
+    const input = voltsAcross(part, answers, 'in+', 'in-') ?? 0;
+    const volts = Math.abs(input) < UNPLUGGED_VOLTS ? null : input;
     const amps = answers.amps('reg5') + answers.amps('reg3');
     if (volts === null)
       return {

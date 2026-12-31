@@ -6,7 +6,8 @@ import type { Library, Settings } from '../board/library';
 import { partDef } from '../parts';
 import type { PartDef } from '../parts/types';
 import { RED_WIRE } from '../parts/wire-colors';
-import { simulate, type Simulation } from '../sim/simulate';
+import type { Simulation } from '../sim/simulate';
+import { Timeline } from '../sim/timeline';
 import type { SceneView } from '../view/scene';
 import type { Studio } from '../view/studio';
 import { hideToast, toast } from './dom';
@@ -28,6 +29,9 @@ export class App {
   private pressing: string | null = null;
   private refused = false;
   private listeners: (() => void)[] = [];
+  private readingListeners: (() => void)[] = [];
+  private timeline = new Timeline(partDef);
+  private circuitId: string;
 
   constructor(
     readonly editor: Editor,
@@ -36,6 +40,7 @@ export class App {
     readonly studio: Studio,
     readonly sound: Sound,
   ) {
+    this.circuitId = editor.circuit.id;
     this.sim = this.solve();
     editor.onChange(() => this.circuitChanged());
   }
@@ -46,6 +51,8 @@ export class App {
     this.refused = false;
     if (this.selection?.type === 'item' && !this.selectedItem) this.selection = null;
     for (const id of this.heldDown) if (!this.editor.item(id)) this.heldDown.delete(id);
+    if (this.editor.circuit.id !== this.circuitId) this.timeline.reset();
+    this.circuitId = this.editor.circuit.id;
     this.sim = this.solve();
     this.showNets();
     this.changed();
@@ -54,8 +61,17 @@ export class App {
   onChange(listener: () => void) {
     this.listeners.push(listener);
   }
+  /** For what shows the simulation's numbers. They also change by themselves, as time passes. */
+  onReadings(listener: () => void) {
+    this.listeners.push(listener);
+    this.readingListeners.push(listener);
+  }
   changed() {
     for (const listener of this.listeners) listener();
+  }
+  passTime(seconds: number) {
+    this.sim = this.solve(seconds);
+    for (const listener of this.readingListeners) listener();
   }
 
   get items() {
@@ -75,8 +91,8 @@ export class App {
   get conditions() {
     return { split: this.settings.splitRails, pressed: this.pressed };
   }
-  private solve() {
-    return simulate(this.items, partDef, this.conditions);
+  private solve(seconds?: number) {
+    return this.timeline.next(this.items, this.conditions, seconds);
   }
   private solveAgain() {
     this.sim = this.solve();

@@ -38,7 +38,7 @@ export function details(app: App, act: Interaction) {
     return holePanel(app, selection.id);
   }
 
-  app.onChange(() => {
+  app.onReadings(() => {
     const selection = app.guiding || act.busy ? null : app.selection;
     const state = selection ? stateOf(selection) : '';
     if (state !== shownState) {

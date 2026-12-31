@@ -18,6 +18,9 @@ const UNSOLVED: Warning = {
 export function alerts(app: App) {
   const box = $('alerts');
   let shown: Warning[] | null = null;
+  let texts: HTMLElement[] = [];
+  /** Dangers that already made their sound. One that comes back by itself stays quiet. */
+  let heard = new Set<string>();
 
   function card(warning: Warning, index: number) {
     const isDanger = warning.level === 'danger';
@@ -26,24 +29,33 @@ export function alerts(app: App) {
       {
         className: isDanger ? 'alert hot' : 'alert',
         onclick: () => {
-          const [id] = warning.items;
+          const id = shown?.[index]?.items[0];
           if (id) app.select({ type: 'item', id });
         },
       },
       el('strong', { textContent: warning.title }),
-      ...(index < MAX_WITH_TEXT ? [el('span', { textContent: warning.text })] : []),
+      ...texts.slice(index, index + 1),
     );
   }
 
-  app.onChange(() => {
+  app.onReadings(() => {
     const warnings = app.sim.ok ? app.sim.warnings : [UNSOLVED];
-    if (shown && textOf(warnings) === textOf(shown)) return;
-
-    const isNewDanger = ({ id, level }: Warning) =>
-      level === 'danger' && !shown?.some(old => old.id === id);
-    if (shown && warnings.some(isNewDanger)) app.sound.play('no');
+    const isSame = !!shown && idsOf(warnings) === idsOf(shown);
+    const isFirst = !shown;
     shown = warnings;
+    // Only the numbers in the texts can differ. A new card would lose a click that is under way.
+    if (isSame) {
+      texts.forEach((text, i) => {
+        if (text.textContent !== warnings[i]!.text) text.textContent = warnings[i]!.text;
+      });
+      return;
+    }
 
+    const newDangers = warnings.filter(({ id, level }) => level === 'danger' && !heard.has(id));
+    if (!isFirst && newDangers.length) app.sound.play('no');
+    for (const { id } of newDangers) heard.add(id);
+
+    texts = warnings.slice(0, MAX_WITH_TEXT).map(({ text }) => el('span', { textContent: text }));
     const cards = warnings.slice(0, MAX_SHOWN).map(card);
     const more = warnings.length - MAX_SHOWN;
     if (more > 0)
@@ -56,6 +68,9 @@ export function alerts(app: App) {
     box.hidden = !warnings.length;
     box.replaceChildren(...cards);
   });
+  app.editor.onChange(() => {
+    heard = new Set(shown?.map(({ id }) => id));
+  });
 }
 
-const textOf = (warnings: Warning[]) => JSON.stringify(warnings.map(({ id, text }) => [id, text]));
+const idsOf = (warnings: Warning[]) => JSON.stringify(warnings.map(({ id }) => id));

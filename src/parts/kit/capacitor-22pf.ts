@@ -1,13 +1,2 @@
-import type { PartDef } from '../types';
-
-// Placeholder: legs, shape and simulation are added in phase 4, after checking the datasheet.
-export default {
-  id: 'capacitor-22pf',
-  name: 'Ceramic capacitor 22pF',
-  category: 'Capacitors',
-  quantity: 10,
-  comingIn: 4,
-  legs: 'rigid',
-  pins: [],
-  info: { what: 'Stores a very tiny amount of electricity.', direction: '', howTo: '' },
-} satisfies PartDef;
+import { ceramic } from '../capacitor';
+export default ceramic('22pF', { print: '22', farads: 22e-12, quantity: 10 });

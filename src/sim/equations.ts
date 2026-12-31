@@ -11,6 +11,11 @@ export const GROUND = -1;
 export class Equations {
   private matrix: Float64Array[];
   private currents: Float64Array;
+  /**
+   * True when the answer is a balance that can't last, like a pencil on its tip: the smallest nudge
+   * would grow. The determinant is negative then. Only known after solving.
+   */
+  isTipping = false;
 
   constructor(private size: number) {
     this.matrix = Array.from({ length: size }, () => new Float64Array(size));
@@ -46,6 +51,7 @@ export class Equations {
       this.moveLargestToTop(column);
       const pivotRow = matrix[column]!;
       if (Math.abs(pivotRow[column]!) < SMALLEST_PIVOT) return null;
+      if (pivotRow[column]! < 0) this.isTipping = !this.isTipping;
       for (let row = column + 1; row < size; row++) {
         const factor = matrix[row]![column]! / pivotRow[column]!;
         if (!factor) continue;
@@ -68,6 +74,7 @@ export class Equations {
     let largest = column;
     for (let row = column + 1; row < size; row++)
       if (Math.abs(matrix[row]![column]!) > Math.abs(matrix[largest]![column]!)) largest = row;
+    if (largest !== column) this.isTipping = !this.isTipping;
     [matrix[column], matrix[largest]] = [matrix[largest]!, matrix[column]!];
     [currents[column], currents[largest]] = [currents[largest]!, currents[column]!];
   }

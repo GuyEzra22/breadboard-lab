@@ -17,7 +17,7 @@ export function buzzers(app: App) {
     if (!isSame) app.sound.play('click');
     clicked = clicking;
   }
-  app.onChange(update);
+  app.onReadings(update);
   document.addEventListener('visibilitychange', update);
   // Browsers allow no sound before the first click or key, so a saved circuit starts beeping then.
   addEventListener('pointerdown', update, { once: true });

@@ -160,7 +160,7 @@ export class SceneView {
         const { x, z } = hole(id)!;
         return V(x, STRIP_HEIGHT, z);
       });
-      return { amps: flow.amps, points };
+      return { id: flow.strip.join(), amps: flow.amps, points };
     }
     const part = this.parts.drawn.get(flow.item);
     if (!part || this.parts.isHidden(flow.item)) return null;
@@ -169,7 +169,7 @@ export class SceneView {
     group.position.y = this.parts.restingHeight(part);
     const points = routeOf(def, group, spots, item.props, flow.from, flow.to);
     group.position.y = currentHeight;
-    return { amps: flow.amps, points };
+    return { id: [flow.item, flow.from, flow.to].join(), amps: flow.amps, points };
   }
 
   setHover(id: string | null) {

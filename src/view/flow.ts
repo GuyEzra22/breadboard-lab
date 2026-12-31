@@ -3,12 +3,17 @@ import * as THREE from 'three';
 import { TYPICAL_LED_AMPS } from '../sim/model';
 
 export interface FlowPath {
+  /** Tells this path apart from the others. */
+  id: string;
   points: THREE.Vector3[];
   amps: number;
 }
 
 /** A path with its dots. */
 interface Track {
+  id: string;
+  /** How far its dots have moved. */
+  moved: number;
   points: THREE.Vector3[];
   /** Distance from the start to the end of each piece of the path. */
   pieceEnds: number[];
@@ -35,7 +40,6 @@ export class FlowView {
     MAX_DOTS,
   );
   private tracks: Track[] = [];
-  private time = 0;
   private eye = new THREE.Vector3(0, 80, 60);
 
   constructor() {
@@ -46,11 +50,14 @@ export class FlowView {
 
   set(paths: FlowPath[]) {
     let dotsLeft = MAX_DOTS;
+    // The current can change at any time. The dots must go on from where they are.
+    const moved = new Map(this.tracks.map(track => [track.id, track.moved]));
     this.tracks = [];
     for (const path of paths) {
       if (path.amps <= SMALLEST_SHOWN_AMPS) continue;
       const track = makeTrack(path, dotsLeft);
       if (track.length <= 0.01) continue;
+      track.moved = moved.get(path.id) ?? 0;
       this.tracks.push(track);
       dotsLeft -= track.dots;
     }
@@ -60,7 +67,7 @@ export class FlowView {
   /** Returns true while dots are moving. */
   update(seconds: number, eye: THREE.Vector3): boolean {
     if (!this.tracks.length) return false;
-    this.time += seconds;
+    for (const track of this.tracks) track.moved += seconds * track.speed;
     this.eye.copy(eye);
     this.placeDots();
     return true;
@@ -73,7 +80,7 @@ export class FlowView {
     for (const track of this.tracks)
       for (let i = 0; i < track.dots; i++) {
         const start = (i * track.length) / track.dots;
-        moveAlong(track, (this.time * track.speed + start) % track.length, position);
+        moveAlong(track, (track.moved + start) % track.length, position);
         const closeness = position.distanceTo(this.eye) / FULL_SIZE_DISTANCE;
         const size = track.dotSize * THREE.MathUtils.clamp(closeness, 0.35, 1);
         this.mesh.setMatrixAt(count++, matrix.makeScale(size, size, size).setPosition(position));
@@ -83,11 +90,13 @@ export class FlowView {
   }
 }
 
-function makeTrack({ points, amps }: FlowPath, dotsLeft: number): Track {
+function makeTrack({ id, points, amps }: FlowPath, dotsLeft: number): Track {
   let length = 0;
   const pieceEnds = points.slice(1).map((point, i) => (length += point.distanceTo(points[i]!)));
   const strength = Math.sqrt(amps / TYPICAL_LED_AMPS);
   return {
+    id,
+    moved: 0,
     points,
     pieceEnds,
     length,
