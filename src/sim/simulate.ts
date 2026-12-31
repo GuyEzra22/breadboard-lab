@@ -16,6 +16,12 @@ export const hasModel = (name: string) => models.has(name);
 
 const SMALLEST_SHOWN_AMPS = 1e-7;
 const SHORT_CIRCUIT_AMPS = 0.5;
+/** Time is cut into steps this long, in seconds. Shorter is more exact, and more work. */
+const LONGEST_STEP = 0.004;
+/** Capacitors that change slower than this, in volts per second, have settled. */
+const SETTLED_SPEED = 5e-4;
+/** With less current than this, in amps, a capacitor has settled too. Small ones never get slow. */
+const SETTLED_AMPS = 1e-8;
 
 /** Current moving along something you can see: through a part, or along a strip between two holes. */
 export type Flow = { amps: number } & (
@@ -30,10 +36,19 @@ export interface Simulation {
   readings: Map<string, Reading>;
   flows: Flow[];
   warnings: Warning[];
+  /** To go on from here, a moment later. */
+  solution: Solution;
+  /** True while a capacitor is filling up or emptying. */
+  isChanging: boolean;
 }
+
 export interface Conditions {
   split?: boolean;
   pressed?: ReadonlySet<string>;
+  /** The circuit a moment ago. Without it, all capacitors start empty. */
+  before?: Solution;
+  /** How much time passes. Without it, everything has had the time to settle. */
+  seconds?: number;
 }
 
 /** A placed part together with its model. */
@@ -48,15 +63,18 @@ interface SimPart {
 export function simulate(
   items: Item[],
   find: FindPart,
-  { split = false, pressed = new Set() }: Conditions = {},
+  { split = false, pressed = new Set(), seconds = Infinity, before }: Conditions = {},
 ): Simulation {
   const parts = items.flatMap(item => simPart(item, find, pressed.has(item.id)) ?? []);
   const nodeOf = nodeFinder(parts, items, find, split);
-  const solution = solve(
-    parts.flatMap(part => part.elements),
-    nodeOf,
-  );
-  const volts = (loc: string) => (solution.ok ? (solution.volts.get(nodeOf(loc)) ?? null) : null);
+  const elements = parts.flatMap(part => part.elements);
+  const { solution, isChanging } = passTime(elements, nodeOf, seconds, before);
+  const voltsIn =
+    ({ ok, volts }: Solution) =>
+    (loc: string) =>
+      ok ? (volts.get(nodeOf(loc)) ?? null) : null;
+  const volts = voltsIn(solution);
+  const settled = () => ({ volts: voltsIn(solve(elements, nodeOf)) });
 
   const readings = new Map<string, Reading>();
   const partWarnings: Warning[] = [];
@@ -72,6 +90,7 @@ export function simulate(
       volts,
       amps: id => solution.amps.get(`${part.item.id}/${id}`) ?? 0,
       state: id => solution.states.get(`${part.item.id}/${id}`),
+      settled,
     });
     for (const part of parts)
       readings.set(part.item.id, part.model.reading(part.input, answersFor(part)));
@@ -95,7 +114,32 @@ export function simulate(
 
   // What really happens now, like a short circuit, comes before what is only connected in a wrong way.
   const warnings = tidyWarnings([...partWarnings, ...boardWarnings(items, find, split)]);
-  return { ok: solution.ok, volts, readings, flows, warnings };
+  return { ok: solution.ok, volts, readings, flows, warnings, solution, isChanging };
+}
+
+/** Solves the circuit in short steps. Each one goes on from the last. */
+function passTime(
+  elements: Element[],
+  nodeOf: (end: string) => string,
+  seconds: number,
+  before?: Solution,
+) {
+  const hasCapacitors = elements.some(element => element.kind === 'capacitor');
+  const steps = hasCapacitors && seconds < Infinity ? Math.ceil(seconds / LONGEST_STEP) : 1;
+  const stepSeconds = seconds / steps;
+
+  let last = before;
+  let solution = solve(elements, nodeOf, stepSeconds, last);
+  for (let step = 1; step < steps && solution.ok; step++) {
+    last = solution;
+    solution = solve(elements, nodeOf, stepSeconds, last);
+  }
+  const isChanging = [...solution.charges].some(([id, volts]) => {
+    const change = Math.abs(volts - (last?.charges.get(id) ?? 0));
+    const amps = Math.abs(solution.amps.get(id)!);
+    return change > SETTLED_SPEED * stepSeconds && amps > SETTLED_AMPS;
+  });
+  return { solution, isChanging: solution.ok && isChanging };
 }
 
 function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {
@@ -154,7 +198,7 @@ function currentOut(end: string, elements: Element[], solution: Solution): numbe
       if (element.collector === end) total -= amps;
       if (element.emitter === end) total += baseAmps + amps;
     }
-    if (element.kind !== 'resistor' && element.kind !== 'diode') continue;
+    if (!('a' in element)) continue;
     if (element.b === end) total += amps;
     if (element.a === end) total -= amps;
   }
@@ -204,7 +248,8 @@ function stripFlows(
 /** Drops warnings that another one already explains, and puts danger first. */
 function tidyWarnings(warnings: Warning[]): Warning[] {
   const explained = new Set(warnings.flatMap(warning => warning.explains ?? []));
-  return warnings
-    .filter(warning => !explained.has(warning.id))
-    .sort((a, b) => Number(a.level === 'watch') - Number(b.level === 'watch'));
+  return dangerFirst(warnings.filter(warning => !explained.has(warning.id)));
 }
+
+export const dangerFirst = (warnings: Warning[]) =>
+  [...warnings].sort((a, b) => Number(a.level === 'watch') - Number(b.level === 'watch'));

@@ -21,6 +21,8 @@ export interface Answers {
   /** Current through one of this part's elements. */
   amps(element: string): number;
   state(element: string): RegulatorState | undefined;
+  /** The voltages once every capacitor has had all the time it needs. */
+  settled(): Pick<Answers, 'volts'>;
 }
 
 export interface Reading {
@@ -71,7 +73,12 @@ export const WIRE_OHMS = 0.02;
 export const TYPICAL_LED_AMPS = 0.0136;
 
 /** Voltage from one leg to another, or null when either isn't connected to power. */
-export function voltsAcross(part: PartInput, answers: Answers, from: string, to: string) {
+export function voltsAcross(
+  part: PartInput,
+  answers: Pick<Answers, 'volts'>,
+  from: string,
+  to: string,
+) {
   const fromVolts = answers.volts(part.leg(from));
   const toVolts = answers.volts(part.leg(to));
   return fromVolts === null || toVolts === null ? null : fromVolts - toVolts;

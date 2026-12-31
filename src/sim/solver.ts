@@ -25,6 +25,8 @@ export type Element = { id: string } & (
       /** The resistance inside the base. */
       series: number;
     }
+  /** `ohms` is the resistance inside. */
+  | { kind: 'capacitor'; a: string; b: string; farads: number; ohms: number }
   | { kind: 'battery'; plus: string; minus: string; volts: number; ohms: number }
   /** Turns a higher voltage into a steady lower one. It can't take current back in. */
   | {
@@ -43,6 +45,7 @@ export type Element = { id: string } & (
 );
 type Diode = Extract<Element, { kind: 'diode' }>;
 type Transistor = Extract<Element, { kind: 'transistor' }>;
+type Capacitor = Extract<Element, { kind: 'capacitor' }>;
 type Regulator = Extract<Element, { kind: 'regulator' }>;
 
 export type RegulatorState = 'steady' | 'low-input' | 'limit' | 'off';
@@ -58,6 +61,8 @@ export interface Solution {
    */
   amps: Map<string, number>;
   states: Map<string, RegulatorState>;
+  /** The voltage each capacitor holds at the end. */
+  charges: Map<string, number>;
 }
 
 /** Says which piece of metal an end touches. Ends on the same metal are the same point. */
@@ -69,6 +74,12 @@ const TRANSISTOR_SLOPE = 0.02585; // steeper: half of the above
 /** From about this voltage on, a transistor's current grows very fast. */
 const TRANSISTOR_STEEP_VOLTS = 0.6;
 const DIODE_LEAK = 1e-9; // keeps points behind a dark diode defined
+
+// Capacitors
+/** A fully charged capacitor lets nothing through. This little bit keeps points behind it defined. */
+const CAPACITOR_LEAK = 1e-9;
+/** With less than this left in it, a capacitor can't power anything. */
+const EMPTY_VOLTS = 1e-3;
 
 // Regulators
 const REGULATOR_OUTPUT_OHMS = 0.03;
@@ -174,12 +185,27 @@ function endsOf(element: Element): string[] {
   }
 }
 
-export function solve(elements: Element[], nodeOf: NodeOf): Solution {
+/**
+ * Finds the state of the circuit `seconds` after `before`. Only capacitors care about time. Without
+ * it, they have had all the time they need to fill up.
+ */
+export function solve(
+  elements: Element[],
+  nodeOf: NodeOf,
+  seconds = Infinity,
+  before?: Solution,
+): Solution {
+  const chargeOf = ({ id }: Element) => before?.charges.get(id) ?? 0;
   const solution: Solution = {
     ok: true,
     volts: new Map(),
     amps: new Map(elements.map(element => [element.id, 0])),
     states: new Map(),
+    charges: new Map(
+      elements.flatMap(element =>
+        element.kind === 'capacitor' ? [[element.id, chargeOf(element)] as const] : [],
+      ),
+    ),
   };
 
   // Circuits that don't touch are solved apart. Each one with a power source gets its own zero point.
@@ -191,16 +217,28 @@ export function solve(elements: Element[], nodeOf: NodeOf): Solution {
   const groupOf = (end: string) => groups.find(nodeOf(end));
 
   const grounds = new Map<string, string>();
-  for (const element of elements) {
-    if (element.kind !== 'battery') continue;
-    const group = groupOf(element.minus);
-    if (!grounds.has(group)) grounds.set(group, nodeOf(element.minus));
+  /** A capacitor with something in it is a power source, also when nothing else is. */
+  function minusOf(element: Element): string | null {
+    if (element.kind === 'battery') return element.minus;
+    const isCharged = element.kind === 'capacitor' && Math.abs(chargeOf(element)) > EMPTY_VOLTS;
+    return isCharged ? element.b : null;
+  }
+  // Batteries first: next to one, a capacitor's − leg is not the zero point.
+  const batteriesFirst = [...elements].sort(
+    (a, b) => Number(b.kind === 'battery') - Number(a.kind === 'battery'),
+  );
+  for (const element of batteriesFirst) {
+    const minus = minusOf(element);
+    if (minus && !grounds.has(groupOf(minus))) grounds.set(groupOf(minus), nodeOf(minus));
   }
 
   for (const [group, ground] of grounds) {
     const members = elements.filter(element => groupOf(endsOf(element)[0]!) === group);
-    const solver = new GroupSolver(members, nodeOf, ground);
-    if (solver.solve()) solver.writeTo(solution);
+    // Going on from the last answer is best. When that leads nowhere, a fresh start often works.
+    const solved = [before, undefined]
+      .map(start => new GroupSolver(members, nodeOf, ground, seconds, chargeOf, start))
+      .find(solver => solver.solve());
+    if (solved) solved.writeTo(solution);
     else solution.ok = false;
   }
   return solution;
@@ -214,21 +252,36 @@ class GroupSolver {
   /** The last guess for each side of each transistor. */
   private junctionVolts = new Map<string, number>();
   private isLimiting = false;
+  private isTipping = false;
+  /** This transistor is kept off for now. */
+  private heldOff: Transistor | null = null;
   private regulators: { element: Regulator; state: RegulatorState; load: number }[];
 
   constructor(
     private elements: Element[],
     private nodeOf: NodeOf,
     private ground: string,
+    private seconds: number,
+    private chargeOf: (capacitor: Capacitor) => number,
+    private start?: Solution,
   ) {
     const nodes = new Set(elements.flatMap(element => endsOf(element).map(nodeOf)));
     nodes.delete(ground);
     this.names = [...nodes];
     this.pointOfName = new Map(this.names.map((name, i) => [name, i]));
-    this.volts = new Float64Array(this.names.length);
+    // A circuit with transistors can have more than one answer. The right one is close to the last.
+    this.volts = Float64Array.from(this.names, name => start?.volts.get(name) ?? 0);
     this.regulators = elements
       .filter(element => element.kind === 'regulator')
-      .map(element => ({ element, state: 'off', load: 0 }));
+      .map(element => {
+        const state = start?.states.get(element.id) ?? 'off';
+        const load = state === 'steady' ? Math.max(0, start!.amps.get(element.id)!) : 0;
+        return { element, state, load };
+      });
+    for (const element of elements)
+      if (element.kind === 'transistor' && start)
+        for (const { side, base, end } of junctionsOf(element))
+          this.junctionVolts.set(`${element.id}/${side}`, this.voltsBetween(base, end));
   }
 
   /**
@@ -238,6 +291,7 @@ class GroupSolver {
   solve(): boolean {
     for (let round = 0; round < MAX_REGULATOR_ROUNDS; round++) {
       if (!this.findVoltages() && !this.findVoltagesSlowly()) return false;
+      if (this.isTipping) this.tipOver();
       if (this.updateRegulators()) return true;
     }
     return false;
@@ -253,6 +307,11 @@ class GroupSolver {
         solution.amps.set(`${element.id}/base`, base);
       } else if (element.kind !== 'regulator')
         solution.amps.set(element.id, this.currentThrough(element));
+      if (element.kind === 'capacitor')
+        solution.charges.set(
+          element.id,
+          this.voltsBetween(element.a, element.b) - element.ohms * this.currentThrough(element),
+        );
     }
     for (const regulator of this.regulators) {
       solution.amps.set(regulator.element.id, this.regulatorCurrent(regulator));
@@ -277,9 +336,27 @@ class GroupSolver {
         return this.voltsBetween(element.a, element.b) / Math.max(element.ohms, SMALLEST_OHMS);
       case 'diode':
         return diodeCurrent(this.voltsBetween(element.a, element.b), element).amps;
+      case 'capacitor':
+        return (
+          (this.voltsBetween(element.a, element.b) - this.heldVolts(element)) *
+          this.capacitorConductance(element)
+        );
       case 'battery':
         return (element.volts - this.voltsBetween(element.plus, element.minus)) / element.ohms;
     }
+  }
+
+  /**
+   * Over a short time, a capacitor acts like a battery that holds its charge. The current that flows
+   * in raises its voltage by seconds / farads per amp, just like a resistance does.
+   */
+  private capacitorConductance({ ohms, farads }: Capacitor): number {
+    return this.seconds === Infinity ? CAPACITOR_LEAK : 1 / (ohms + this.seconds / farads);
+  }
+
+  /** After a long time, it no longer matters what a capacitor held at the start. */
+  private heldVolts(capacitor: Capacitor): number {
+    return this.seconds === Infinity ? 0 : this.chargeOf(capacitor);
   }
 
   private transistorCurrents(transistor: Transistor) {
@@ -299,8 +376,10 @@ class GroupSolver {
    */
   private findVoltages(leak = 0): boolean {
     for (let guess = 0; guess < MAX_GUESSES; guess++) {
-      const next = this.buildEquations(leak).solve();
+      const equations = this.buildEquations(leak);
+      const next = equations.solve();
       if (!next) return false;
+      this.isTipping = equations.isTipping;
 
       let change = 0;
       next.forEach((volts, i) => {
@@ -329,6 +408,26 @@ class GroupSolver {
     return isFound;
   }
 
+  /**
+   * Two transistors that switch each other can balance halfway on paper. A real circuit falls to one
+   * side at once. So: keep one transistor off, solve, and go on from there. One that
+   * was off already comes first, because it stays off for as long as it can.
+   */
+  private tipOver() {
+    const balanced = this.volts;
+    const baseAmps = ({ id }: Element) => this.start?.amps.get(`${id}/base`) ?? 0;
+    const transistors = this.elements
+      .filter(element => element.kind === 'transistor')
+      .sort((a, b) => baseAmps(a) - baseAmps(b));
+    for (const element of transistors) {
+      this.heldOff = element;
+      const isFound = this.findVoltages();
+      this.heldOff = null;
+      if (isFound && this.findVoltages() && !this.isTipping) return;
+    }
+    this.volts = balanced;
+  }
+
   private buildEquations(leak: number): Equations {
     const equations = new Equations(this.names.length);
     if (leak) this.names.forEach((_, point) => equations.conduct(point, GROUND, leak));
@@ -337,6 +436,12 @@ class GroupSolver {
       if (element.kind === 'resistor') {
         const conductance = 1 / Math.max(element.ohms, SMALLEST_OHMS);
         equations.conduct(this.pointOf(element.a), this.pointOf(element.b), conductance);
+      } else if (element.kind === 'capacitor') {
+        const a = this.pointOf(element.a);
+        const b = this.pointOf(element.b);
+        const conductance = this.capacitorConductance(element);
+        equations.conduct(a, b, conductance);
+        equations.push(b, a, this.heldVolts(element) * conductance);
       } else if (element.kind === 'battery') {
         const plus = this.pointOf(element.plus);
         const minus = this.pointOf(element.minus);
@@ -349,7 +454,8 @@ class GroupSolver {
         const { amps, conductance } = diodeCurrent(volts, element);
         equations.conduct(a, b, conductance);
         equations.push(a, b, amps - conductance * volts);
-      } else if (element.kind === 'transistor') this.addTransistor(equations, element);
+      } else if (element.kind === 'transistor' && element !== this.heldOff)
+        this.addTransistor(equations, element);
     }
     for (const regulator of this.regulators) this.addRegulator(equations, regulator);
     return equations;

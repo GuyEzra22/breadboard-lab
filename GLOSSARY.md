@@ -79,6 +79,9 @@ _Avoid_: simulator, driver
 What the simulation found for one item: its current, its voltage, and how bright it is.
 _Avoid_: result, measurement
 
+**Charge**:
+The voltage a capacitor holds. It carries over from one moment to the next. Everything else is worked out again.
+
 **Flow**:
 Current moving along something you can see. It is drawn as yellow dots.
 
