@@ -22,18 +22,33 @@ interface Bin {
 export function tray(app: App, act: Interaction) {
   const list = $('list');
   const search = $<HTMLInputElement>('search');
-  const bins = PARTS.map(makeBin);
+  let bins: Bin[] = [];
+  let categories: string[] = [];
+  let categoryButtons: HTMLButtonElement[] = [];
   const noMatch = el('p', {
     className: 'empty',
     textContent: 'No parts match. Try a shorter word.',
     hidden: true,
   });
-  list.append(...bins.map(bin => bin.button), noMatch);
+
+  /** Parts can be added and deleted while the app runs. */
+  function updateBins() {
+    const isSame = bins.length === PARTS.length && bins.every(({ def }, i) => def === PARTS[i]);
+    if (isSame) return;
+    const known = new Map(bins.map(bin => [bin.def, bin]));
+    bins = PARTS.map(def => known.get(def) ?? makeBin(def));
+    list.replaceChildren(...bins.map(bin => bin.button), noMatch);
+    categories = [...new Set(PARTS.map(def => def.category))];
+    categoryButtons = categories.map(categoryButton);
+    $('jump').replaceChildren(...categoryButtons);
+    filter();
+  }
 
   // ---------- counts and piles
   const waitingPiles = new Map<Bin, number>();
 
   function updateCounts() {
+    updateBins();
     for (const bin of bins) {
       const { def, button } = bin;
       if (def.comingIn) continue;
@@ -58,18 +73,16 @@ export function tray(app: App, act: Interaction) {
   }
 
   // ---------- search and categories
-  const categories = [...new Set(PARTS.map(def => def.category))];
-  const categoryButtons = categories.map(category =>
-    el('button', {
+  function categoryButton(category: string) {
+    return el('button', {
       textContent: category,
       onclick: () => {
         clearSearch();
         const first = bins.find(bin => bin.def.category === category)!;
         scrollTo(first.button.offsetLeft - 16);
       },
-    }),
-  );
-  $('jump').append(...categoryButtons);
+    });
+  }
 
   function scrollTo(left: number) {
     const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;

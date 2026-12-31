@@ -3,7 +3,8 @@ import { countLeft } from '../board/circuit';
 import { nets, trace } from '../board/connect';
 import type { Editor } from '../board/history';
 import type { Library, Settings } from '../board/library';
-import { partDef } from '../parts';
+import { addToTray, partDef, PARTS, takeFromTray } from '../parts';
+import type { OwnPart } from '../parts/own';
 import type { PartDef } from '../parts/types';
 import { RED_WIRE } from '../parts/wire-colors';
 import type { Simulation } from '../sim/simulate';
@@ -158,6 +159,38 @@ export class App {
     this.refused = true;
     this.sound.play('no');
     toast(reason, ms);
+  }
+
+  /** An added part that is in the tray. */
+  ownPart(id: string) {
+    return PARTS.find(def => def.own && def.id === id);
+  }
+  /** Parts from the form, or from a circuit that uses them. Returns false when they can't be saved. */
+  addOwnParts(parts: OwnPart[]): boolean {
+    let isSaved = true;
+    for (const own of parts) {
+      addToTray(own);
+      try {
+        this.library.addOwnPart(own);
+      } catch {
+        isSaved = false;
+        toast(
+          'The browser’s storage is full or blocked, so this part won’t be in your tray next time.',
+          9000,
+        );
+      }
+    }
+    if (parts.length) this.changed();
+    return isSaved;
+  }
+  removeOwnPart(def: PartDef) {
+    if (this.items.some(item => item.part === def.id)) {
+      this.refuse('This part is on the board. Take it off first.');
+      return;
+    }
+    takeFromTray(def.id);
+    this.library.removeOwnPart(def.id);
+    this.select(null);
   }
 
   quantity(def: PartDef) {

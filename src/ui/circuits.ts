@@ -1,6 +1,7 @@
 // The open circuit's name, saving, and moving circuits in and out of the app.
 import { emptyCircuit, type Circuit } from '../board/circuit';
 import type { Example } from '../board/examples';
+import type { OwnPart } from '../parts/own';
 import { fromJson, toJson } from '../board/file';
 import { partDef } from '../parts';
 import type { App } from './app';
@@ -39,9 +40,10 @@ export function circuits(app: App, act: Interaction) {
     if (items.length) library.setPicture(id, app.scene.picture(GALLERY_PICTURE));
   }
 
-  function open(circuit: Circuit, skipped: string[] = []) {
+  function open(circuit: Circuit, skipped: string[] = [], ownParts: OwnPart[] = []) {
     act.cancel();
     photograph();
+    app.addOwnParts(ownParts);
     app.selection = null;
     editor.open(circuit);
     if (!skipped.length) return;
@@ -51,7 +53,7 @@ export function circuits(app: App, act: Interaction) {
   }
   function openSaved(id: string) {
     const loaded = library.load(id);
-    if (loaded) open(loaded.circuit, loaded.skipped);
+    if (loaded) open(loaded.circuit, loaded.skipped, loaded.ownParts);
     else toast('This saved circuit can’t be read.');
   }
   /** Opens a fresh copy, so an example can't be spoiled. */
@@ -68,15 +70,15 @@ export function circuits(app: App, act: Interaction) {
   const savePicture = () => download(app.scene.picture(DOWNLOAD_PICTURE, 'image/png'), 'png');
   function exportFile() {
     const url = URL.createObjectURL(
-      new Blob([toJson(editor.circuit)], { type: 'application/json' }),
+      new Blob([toJson(editor.circuit, partDef)], { type: 'application/json' }),
     );
     download(url, 'json');
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
   async function importFile(file: File) {
     try {
-      const { circuit, skipped } = fromJson(await file.text(), partDef);
-      open({ ...circuit, name: library.freeName(circuit.name) }, skipped);
+      const { circuit, skipped, ownParts } = fromJson(await file.text(), partDef);
+      open({ ...circuit, name: library.freeName(circuit.name) }, skipped, ownParts);
     } catch (error) {
       toast((error as Error).message, 8000);
     }

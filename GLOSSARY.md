@@ -31,6 +31,10 @@ _Avoid_: trace, group
 A kind of thing in the kit, like "220 ohm resistor".
 _Avoid_: component, device
 
+**Own part**:
+A part the person added with the form, because it isn't in the kit's list.
+_Avoid_: custom part, user part
+
 **Item**:
 One part placed in a circuit. Two red LEDs on the board are two items of one part.
 _Avoid_: instance, placed component
@@ -80,7 +84,11 @@ What the simulation found for one item: its current, its voltage, and how bright
 _Avoid_: result, measurement
 
 **Charge**:
-The voltage a capacitor holds. It carries over from one moment to the next. Everything else is worked out again.
+The voltage a capacitor holds. It carries over from one moment to the next. Only charges and bits do that. Everything else is worked out again.
+
+**Bit**:
+One 1 or 0 that a chip remembers. A chip loses its bits when its power is gone.
+_Avoid_: flag, value
 
 **Flow**:
 Current moving along something you can see. It is drawn as yellow dots.

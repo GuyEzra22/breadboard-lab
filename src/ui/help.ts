@@ -52,7 +52,7 @@ export function help(app: App, startGuide: () => void) {
       ),
       paragraph(
         'What the simulation does',
-        'It works out every voltage and current from how your parts are really connected. LEDs light up by their current, and the yellow dots move faster when more flows. Nothing breaks here: the app warns you when a real part would. Parts marked “coming” aren’t simulated yet.',
+        'It works out every voltage and current from how your parts are really connected. LEDs light up by their current, and the yellow dots move faster when more flows. Nothing breaks here: the app warns you when a real part would. A part you add as “Something else” isn’t simulated.',
       ),
       el(
         'div',

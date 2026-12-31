@@ -17,9 +17,9 @@ The browser opens by itself. After the install, everything works offline. Circui
 
 ## What is simulated
 
-Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, push buttons and pin headers.
+Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons and pin headers.
 
-Coming in phase 4: 74HC595, 4N35, and a form for adding your own parts.
+You can add your own resistors, LEDs and capacitors in the app, and they are simulated too. Any other part you add can be placed and wired, but not simulated.
 
 ## Commands
 
@@ -44,6 +44,8 @@ Coming in phase 4: 74HC595, 4N35, and a form for adding your own parts.
 | `docs/adr/`  | Why the big decisions were made. The project's words are explained in [GLOSSARY.md](GLOSSARY.md).  |
 
 ## Adding a part
+
+For one more resistor value, LED color or capacitor, use "Add your own part" in the app. A new kind of part needs code:
 
 1. Add a file to `src/parts/kit/`. The fields are explained in `src/parts/types.ts`.
 2. Set `shape.kind` to the name of a file in `src/view/shapes/`, or add a new shape there.

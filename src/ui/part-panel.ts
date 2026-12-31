@@ -11,8 +11,8 @@ import { el, paragraph, row, titled, toast } from './dom';
 import type { Interaction } from './interaction';
 import { turntable } from './turntable';
 
-/** With more pins than this, the list of legs becomes one line. */
-const MAX_LISTED_PINS = 8;
+/** With more pins than this, the list of legs becomes one line. Own parts always show the names given. */
+const MAX_LISTED_PINS = 16;
 const MAX_QUANTITY = 999;
 
 export interface PanelContent {
@@ -50,6 +50,16 @@ export function partPanel(app: App, act: Interaction, def: PartDef, item?: Item)
   if (!def.sim)
     elements.push(note('Not simulated. You can build with it, but it does nothing here.'));
   if (!item) elements.push(quantityField(app, def));
+  if (!item && def.own)
+    elements.push(
+      row(
+        el('button', {
+          className: 'danger',
+          textContent: 'Delete this part',
+          onclick: () => app.removeOwnPart(def),
+        }),
+      ),
+    );
   const update = () => {
     now?.update();
     for (const { update } of settings) update?.();
@@ -144,7 +154,7 @@ function legList(
   const entry = (name: string, info: string) =>
     el('div', {}, el('dt', { textContent: name }), el('dd', { textContent: info }));
   const list = el('dl', { className: 'legs' });
-  if (def.pins.length > MAX_LISTED_PINS) {
+  if (def.pins.length > MAX_LISTED_PINS && !def.own) {
     list.append(entry(`Pins 1 to ${def.pins.length}`, def.pins[0]!.info));
     return list;
   }

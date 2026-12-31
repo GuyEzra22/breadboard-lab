@@ -1,8 +1,7 @@
 // Remembers what happened a moment ago, so that the simulation can go on from there.
 import type { FindPart, Item } from '../board/circuit';
 import type { Warning } from './model';
-import { dangerFirst, simulate, type Conditions, type Simulation } from './simulate';
-import type { Solution } from './solver';
+import { dangerFirst, simulate, type Conditions, type Moment, type Simulation } from './simulate';
 
 /** How far a change moves time ahead, in seconds. Too short to notice. */
 const MOMENT = 0.004;
@@ -26,13 +25,13 @@ interface Problem {
 }
 
 export class Timeline {
-  private before?: Solution;
+  private before?: Moment;
   private items: Item[] = [];
   private problems = new Map<string, Problem>();
 
   constructor(private find: FindPart) {}
 
-  /** Empties every capacitor. */
+  /** Empties every capacitor and chip. */
   reset() {
     this.before = undefined;
     this.problems.clear();
@@ -41,7 +40,7 @@ export class Timeline {
   next(items: Item[], conditions: Conditions, seconds = MOMENT): Simulation {
     const { before } = this;
     const sim = simulate(items, this.find, { ...conditions, before, seconds });
-    this.before = sim.solution;
+    this.before = sim.moment;
 
     // After an edit, or once all is still, what isn't true now is solved.
     if (items !== this.items || !sim.isChanging) this.keepOnly(sim.warnings);

@@ -1,4 +1,5 @@
 // Saved circuits and settings, kept in the browser on this computer.
+import { checkOwnPart, ownPartDef, type OwnPart } from '../parts/own';
 import { emptyCircuit, newId, type Circuit, type FindPart } from './circuit';
 import { fromJson, toJson } from './file';
 
@@ -13,6 +14,8 @@ export interface LoadedCircuit {
   circuit: Circuit;
   /** Why some parts were left out. */
   skipped: string[];
+  /** Added parts that this circuit uses. */
+  ownParts: OwnPart[];
 }
 
 export interface Settings {
@@ -39,6 +42,7 @@ const INDEX = 'bbl:index';
 const CURRENT = 'bbl:current';
 const QUANTITIES = 'bbl:quantities';
 const SETTINGS = 'bbl:settings';
+const OWN_PARTS = 'bbl:own-parts';
 const circuitKey = (id: string) => `bbl:circuit:${id}`;
 const pictureKey = (id: string) => `bbl:picture:${id}`;
 
@@ -66,7 +70,7 @@ export class Library {
 
   save(circuit: Circuit) {
     const { id, name } = circuit;
-    this.store.setItem(circuitKey(id), toJson(circuit));
+    this.store.setItem(circuitKey(id), toJson(circuit, this.find));
     const others = this.list().filter(entry => entry.id !== id);
     this.write(INDEX, [{ id, name, updated: Date.now() }, ...others]);
     this.write(CURRENT, id);
@@ -76,11 +80,22 @@ export class Library {
     const text = this.store.getItem(circuitKey(id));
     if (!text) return null;
     try {
-      const { circuit, skipped } = fromJson(text, this.find);
-      return { circuit: { ...circuit, id }, skipped };
+      const { circuit, ...rest } = fromJson(text, this.find);
+      return { circuit: { ...circuit, id }, ...rest };
     } catch {
       return null;
     }
+  }
+
+  /** Changes only the name. The rest of the saved text stays as it is. */
+  rename(id: string, name: string) {
+    const text = this.store.getItem(circuitKey(id));
+    if (!text || !this.load(id)) return;
+    this.store.setItem(circuitKey(id), JSON.stringify({ ...JSON.parse(text), name }, null, 2));
+    this.write(
+      INDEX,
+      this.list().map(entry => (entry.id === id ? { ...entry, name, updated: Date.now() } : entry)),
+    );
   }
 
   /** The circuit from last time, or a new empty one. */
@@ -89,6 +104,7 @@ export class Library {
       this.load(this.read(CURRENT, '')) ?? {
         circuit: emptyCircuit(this.freeName('My circuit')),
         skipped: [],
+        ownParts: [],
       }
     );
   }
@@ -131,6 +147,26 @@ export class Library {
   }
   setQuantity(partId: string, quantity: number) {
     this.write(QUANTITIES, { ...this.read(QUANTITIES, {}), [partId]: quantity });
+  }
+
+  /** The parts the person added with the form. */
+  get ownParts(): OwnPart[] {
+    const saved = this.read<unknown>(OWN_PARTS, []);
+    return (Array.isArray(saved) ? saved : [])
+      .map(checkOwnPart)
+      .filter(own => typeof own !== 'string');
+  }
+  addOwnPart(own: OwnPart) {
+    const { id } = ownPartDef(own);
+    this.write(OWN_PARTS, [...this.ownParts.filter(other => ownPartDef(other).id !== id), own]);
+  }
+  removeOwnPart(id: string) {
+    this.write(
+      OWN_PARTS,
+      this.ownParts.filter(own => ownPartDef(own).id !== id),
+    );
+    const { [id]: _, ...quantities } = this.read<Record<string, number>>(QUANTITIES, {});
+    this.write(QUANTITIES, quantities);
   }
 
   get settings(): Settings {

@@ -25,6 +25,11 @@ export type Element = { id: string } & (
       /** The resistance inside the base. */
       series: number;
     }
+  /**
+   * Current from a to b, made by the light of a lamp: a diode, given by its id. It is `share` times
+   * the lamp's current. Only light passes between the two, so they can be in circuits that don't touch.
+   */
+  | { kind: 'light'; a: string; b: string; lamp: string; share: number }
   /** `ohms` is the resistance inside. */
   | { kind: 'capacitor'; a: string; b: string; farads: number; ohms: number }
   | { kind: 'battery'; plus: string; minus: string; volts: number; ohms: number }
@@ -44,7 +49,9 @@ export type Element = { id: string } & (
     }
 );
 type Diode = Extract<Element, { kind: 'diode' }>;
+type DiodeCurve = Pick<Diode, 'volts' | 'amps' | 'series'>;
 type Transistor = Extract<Element, { kind: 'transistor' }>;
+type Light = Extract<Element, { kind: 'light' }>;
 type Capacitor = Extract<Element, { kind: 'capacitor' }>;
 type Regulator = Extract<Element, { kind: 'regulator' }>;
 
@@ -93,9 +100,13 @@ const SMALLEST_OHMS = 1e-4;
 const MAX_GUESSES = 200;
 const MAX_REGULATOR_ROUNDS = 120;
 const FINE_TOLERANCE = 1e-9;
-/** Points that hang on by almost nothing only settle to within a few millionths of a volt. */
-const LOOSE_TOLERANCE = 1e-5;
-const LOOSEN_AFTER = 40;
+/**
+ * A point that hangs on by almost nothing, like the loose leg of an LED, never stops moving by a tiny
+ * bit, because of rounding. From this guess on, it's enough that the guess fits the parts' curves.
+ */
+const LOOSEN_AFTER = 12;
+/** How well it has to fit: a share of the current, plus a few amps too small to matter. */
+const FIT = { share: 1e-5, amps: 1e-12 };
 const HALVE_STEPS_AFTER = 80;
 /** For the second try: conductance from every point to ground, from easy to solve down to none. */
 const EASING_LEAKS = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 0];
@@ -103,7 +114,7 @@ const EASING_LEAKS = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 0];
 /** Current through a diode, and how fast that changes with voltage (its conductance). */
 export function diodeCurrent(
   volts: number,
-  diode: Pick<Diode, 'volts' | 'amps' | 'series'>,
+  diode: DiodeCurve,
   slope = DIODE_SLOPE,
 ): { amps: number; conductance: number } {
   const { series } = diode;
@@ -232,11 +243,23 @@ export function solve(
     if (minus && !grounds.has(groupOf(minus))) grounds.set(groupOf(minus), nodeOf(minus));
   }
 
-  for (const [group, ground] of grounds) {
-    const members = elements.filter(element => groupOf(endsOf(element)[0]!) === group);
+  // Circuits with light between them are still solved together, each with its own zero point.
+  const lit = new Groups();
+  const isPowered = (element: Element) => grounds.has(groupOf(endsOf(element)[0]!));
+  const powered = elements.filter(isPowered);
+  const byId = new Map(powered.map(element => [element.id, element]));
+  for (const element of powered) {
+    const lamp = element.kind === 'light' && byId.get(element.lamp);
+    if (lamp) lit.join(groupOf(endsOf(lamp)[0]!), groupOf(element.a));
+  }
+
+  for (const together of new Set([...grounds.keys()].map(group => lit.find(group)))) {
+    const isMember = (group: string) => lit.find(group) === together;
+    const members = powered.filter(element => isMember(groupOf(endsOf(element)[0]!)));
+    const zeros = new Set([...grounds].flatMap(([group, zero]) => (isMember(group) ? [zero] : [])));
     // Going on from the last answer is best. When that leads nowhere, a fresh start often works.
     const solved = [before, undefined]
-      .map(start => new GroupSolver(members, nodeOf, ground, seconds, chargeOf, start))
+      .map(start => new GroupSolver(members, nodeOf, zeros, seconds, chargeOf, start))
       .find(solver => solver.solve());
     if (solved) solved.writeTo(solution);
     else solution.ok = false;
@@ -244,11 +267,12 @@ export function solve(
   return solution;
 }
 
-/** Solves one connected circuit. */
+/** Solves one connected circuit, or a few with light between them. */
 class GroupSolver {
   private names: string[];
   private pointOfName: Map<string, number>;
   private volts: Float64Array;
+  private lamps: Map<string, Diode>;
   /** The last guess for each side of each transistor. */
   private junctionVolts = new Map<string, number>();
   private isLimiting = false;
@@ -260,17 +284,22 @@ class GroupSolver {
   constructor(
     private elements: Element[],
     private nodeOf: NodeOf,
-    private ground: string,
+    private grounds: ReadonlySet<string>,
     private seconds: number,
     private chargeOf: (capacitor: Capacitor) => number,
     private start?: Solution,
   ) {
     const nodes = new Set(elements.flatMap(element => endsOf(element).map(nodeOf)));
-    nodes.delete(ground);
+    for (const ground of grounds) nodes.delete(ground);
     this.names = [...nodes];
     this.pointOfName = new Map(this.names.map((name, i) => [name, i]));
     // A circuit with transistors can have more than one answer. The right one is close to the last.
     this.volts = Float64Array.from(this.names, name => start?.volts.get(name) ?? 0);
+    this.lamps = new Map(
+      elements.flatMap(element =>
+        element.kind === 'diode' ? [[element.id, element] as const] : [],
+      ),
+    );
     this.regulators = elements
       .filter(element => element.kind === 'regulator')
       .map(element => {
@@ -298,7 +327,7 @@ class GroupSolver {
   }
 
   writeTo(solution: Solution) {
-    solution.volts.set(this.ground, 0);
+    for (const ground of this.grounds) solution.volts.set(ground, 0);
     this.names.forEach((name, i) => solution.volts.set(name, this.volts[i]!));
     for (const element of this.elements) {
       if (element.kind === 'transistor') {
@@ -336,6 +365,8 @@ class GroupSolver {
         return this.voltsBetween(element.a, element.b) / Math.max(element.ohms, SMALLEST_OHMS);
       case 'diode':
         return diodeCurrent(this.voltsBetween(element.a, element.b), element).amps;
+      case 'light':
+        return element.share * this.lampCurrent(element).amps;
       case 'capacitor':
         return (
           (this.voltsBetween(element.a, element.b) - this.heldVolts(element)) *
@@ -344,6 +375,14 @@ class GroupSolver {
       case 'battery':
         return (element.volts - this.voltsBetween(element.plus, element.minus)) / element.ohms;
     }
+  }
+
+  /** A lamp without power is dark. */
+  private lampCurrent({ lamp: id }: Light) {
+    const lamp = this.lamps.get(id);
+    return lamp
+      ? diodeCurrent(this.voltsBetween(lamp.a, lamp.b), lamp)
+      : { amps: 0, conductance: 0 };
   }
 
   /**
@@ -385,8 +424,9 @@ class GroupSolver {
       next.forEach((volts, i) => {
         change = Math.max(change, Math.abs(volts - this.volts[i]!));
       });
-      const tolerance = guess < LOOSEN_AFTER ? FINE_TOLERANCE : LOOSE_TOLERANCE;
-      const settled = change < tolerance && !this.isLimiting;
+      const isStill = change < FINE_TOLERANCE;
+      const settled =
+        !this.isLimiting && (isStill || (guess >= LOOSEN_AFTER && this.fitsCurves(next)));
 
       // If it keeps jumping between two guesses, take smaller steps.
       const halve = !settled && guess > HALVE_STEPS_AFTER;
@@ -394,6 +434,30 @@ class GroupSolver {
       if (settled) return true;
     }
     return false;
+  }
+
+  /** True when the straight lines used for this answer still match the diodes' real curves there. */
+  private fitsCurves(next: Float64Array): boolean {
+    const voltsAt = (end: string) => {
+      const point = this.pointOf(end);
+      return point === GROUND ? 0 : next[point]!;
+    };
+    const fits = (a: string, b: string, before: number, diode: DiodeCurve, slope?: number) => {
+      const volts = voltsAt(a) - voltsAt(b);
+      const line = diodeCurrent(before, diode, slope);
+      const { amps } = diodeCurrent(volts, diode, slope);
+      const error = Math.abs(line.amps + line.conductance * (volts - before) - amps);
+      return error < FIT.amps + FIT.share * Math.abs(amps);
+    };
+    return this.elements.every(element => {
+      if (element.kind === 'diode')
+        return fits(element.a, element.b, this.voltsBetween(element.a, element.b), element);
+      if (element.kind !== 'transistor' || element === this.heldOff) return true;
+      return junctionsOf(element).every(({ side, base, end, diode }) => {
+        const before = this.junctionVolts.get(`${element.id}/${side}`)!;
+        return fits(base, end, before, diode, TRANSISTOR_SLOPE);
+      });
+    });
   }
 
   /**
@@ -454,11 +518,23 @@ class GroupSolver {
         const { amps, conductance } = diodeCurrent(volts, element);
         equations.conduct(a, b, conductance);
         equations.push(a, b, amps - conductance * volts);
+      } else if (element.kind === 'light') {
+        this.addLight(equations, element);
       } else if (element.kind === 'transistor' && element !== this.heldOff)
         this.addTransistor(equations, element);
     }
     for (const regulator of this.regulators) this.addRegulator(equations, regulator);
     return equations;
+  }
+
+  private addLight(equations: Equations, light: Light) {
+    const lamp = this.lamps.get(light.lamp);
+    if (!lamp) return;
+    const [a, b] = [this.pointOf(light.a), this.pointOf(light.b)];
+    const { amps, conductance } = this.lampCurrent(light);
+    const fixed = amps - conductance * this.voltsBetween(lamp.a, lamp.b);
+    equations.control(a, b, this.pointOf(lamp.a), this.pointOf(lamp.b), light.share * conductance);
+    equations.push(a, b, light.share * fixed);
   }
 
   private addTransistor(equations: Equations, transistor: Transistor) {

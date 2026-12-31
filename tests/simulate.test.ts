@@ -239,7 +239,7 @@ describe('parts with a slider', () => {
   });
   it('drop a saved value outside the range', () => {
     const part = I('part', 'thermistor', ['c15', 'c17'], { celsius: 9999 });
-    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items: [part] }), partDef);
+    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items: [part] }, partDef), partDef);
     expect(circuit.items[0]!.props).toEqual({ celsius: 25 });
   });
 });
@@ -377,7 +377,7 @@ describe('plugs, pins and headers', () => {
 
 describe('examples', () => {
   it.each(EXAMPLES)('$name loads cleanly and has no warnings', ({ items, name }) => {
-    const r = fromJson(toJson({ id: 'x', name, items }), partDef);
+    const r = fromJson(toJson({ id: 'x', name, items }, partDef), partDef);
     expect(r.skipped).toEqual([]);
     expect(r.circuit.items).toHaveLength(items.length);
     expect(titles(r.circuit.items)).toEqual([]);
@@ -394,9 +394,33 @@ describe('examples', () => {
   });
   it('drops settings that make no sense', () => {
     const r = fromJson(
-      toJson({ id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] }),
+      toJson(
+        { id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] },
+        partDef,
+      ),
       partDef,
     );
     expect(r.circuit.items[0]!.props).toEqual({ on: true, front: '5', back: '5' });
+  });
+});
+
+describe('a half-built circuit', () => {
+  const loose = [
+    I('to-high', 'jumper-wires', ['F+8', 'a12']),
+    I('high', 'resistor-100000', ['c12', 'c18']),
+    I('to-led', 'jumper-wires', ['F+18', 'a24']),
+    I('resistor', 'resistor-1000', ['c24', 'c30']),
+    I('led', 'led-red', ['d30', 'd31']),
+  ];
+  const orders = (items: Item[]): Item[][] =>
+    items.length < 2
+      ? [items]
+      : items.flatMap(first =>
+          orders(items.filter(item => item !== first)).map(rest => [first, ...rest]),
+        );
+
+  it('gets an answer in every order of its parts', () => {
+    const failed = orders([module(), ...loose]).filter(items => !run([battery, ...items]).ok);
+    expect(failed).toEqual([]);
   });
 });

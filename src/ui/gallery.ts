@@ -25,24 +25,20 @@ export function gallery(app: App, act: Interaction, circuits: Circuits) {
     });
 
   function rename(id: string, name: string) {
-    const saved = library.load(id)?.circuit;
     if (name && id === editor.circuit.id) editor.rename(name);
-    else if (name && saved) {
-      library.save({ ...saved, name });
-      // Saving also marks a circuit as the open one, so save the open one last.
-      circuits.save();
-    }
+    else if (name) library.rename(id, name);
     draw();
   }
   function duplicate(id: string) {
-    const circuit = library.load(id)?.circuit;
-    if (circuit) circuits.open(library.duplicate(circuit));
+    const loaded = library.load(id);
+    if (loaded) circuits.open(library.duplicate(loaded.circuit), loaded.skipped, loaded.ownParts);
   }
   function remove(id: string) {
     library.remove(id);
     if (id === editor.circuit.id) {
       const [next] = library.list();
       const loaded = next && library.load(next.id);
+      if (loaded) app.addOwnParts(loaded.ownParts);
       editor.open(loaded ? loaded.circuit : emptyCircuit(library.freeName('My circuit')));
     }
     draw();

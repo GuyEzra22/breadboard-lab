@@ -33,6 +33,32 @@ const branch = (resistor: string, column: number, plusHole: number, minusHole: n
   item(`out-${column}`, 'jumper-wires', [`a${column + 7}`, `F-${minusHole}`], BLACK),
 ];
 
+/** The rail hole next to a column. Every sixth place on a rail has no hole. */
+const railHole = (column: number) => column - 2 - Math.floor((column - 2) / 6);
+
+const BLUE = { color: '#2456c8' };
+const GREEN = { color: '#1f9a45' };
+
+/** A button that joins `to` to + while pressed. Otherwise a 10K resistor holds it at −. */
+const signalButton = (id: string, column: number, row: string, to: number): Item[] => [
+  item(`${id}-plus`, 'jumper-wires', [`j${column}`, `B+${railHole(column)}`], RED),
+  item(id, 'push-button', [`e${column}`, `f${column}`, `e${column + 2}`, `f${column + 2}`]),
+  item(`${id}-down`, 'resistor-10000', [`i${column + 2}`, `B-${railHole(column + 2)}`]),
+  item(`${id}-signal`, 'jumper-wires', [`${row}${column + 2}`, `${row}${to}`], GREEN),
+];
+
+/** An LED for one output, with its own resistor. */
+const outputLed = (letter: string, column: number, from: string): Item[] => [
+  item(
+    `signal-${letter}`,
+    'jumper-wires',
+    [from, `${from.startsWith('b') ? 'b' : 'a'}${column}`],
+    BLUE,
+  ),
+  item(`led-${letter}`, 'led-red', [`d${column}`, `d${column + 1}`], { volts: 2 }),
+  item(`resistor-${letter}`, 'resistor-1000', [`b${column + 1}`, `F-${railHole(column + 1)}`]),
+];
+
 export const EXAMPLES: Example[] = [
   {
     name: 'LED with a button',
@@ -149,6 +175,59 @@ export const EXAMPLES: Example[] = [
       item('to-b-1', 'jumper-wires', ['i30', 'e21'], { color: '#1f9a45' }),
       item('base-resistor-1', 'resistor-100000', ['j30', 'j36']),
       item('base-plus-1', 'jumper-wires', ['h36', 'B+37'], RED),
+    ],
+  },
+  {
+    name: 'Switch with light',
+    about: 'Hold the button. A light inside the 4N35 switches the LED on the other side.',
+    items: [
+      ...power,
+      item('red', 'jumper-wires', ['F+8', 'a10'], RED),
+      item('button', 'push-button', ['e10', 'f10', 'e12', 'f12']),
+      item('limit', 'resistor-330', ['c12', 'c20']),
+      item('chip', 'optocoupler-4n35', ['e20', 'e21', 'e22', 'f22', 'f21', 'f20']),
+      item('light-minus', 'jumper-wires', ['a21', 'F-20'], BLACK),
+      item('emitter', 'jumper-wires', ['j22', 'B-20'], BLACK),
+      item('led', 'led-red', ['g25', 'g21'], { volts: 2 }),
+      item('resistor', 'resistor-220', ['i25', 'i31']),
+      item('plus', 'jumper-wires', ['j31', 'B+26'], RED),
+    ],
+  },
+  {
+    name: '8 lights, 3 buttons',
+    about:
+      'Press the middle button to send a bit, then the right one to show it. To send a 1, first click the left button and pick “Hold down”.',
+    items: [
+      ...power,
+      item('chip', 'chip-74hc595', [
+        'e30',
+        'e31',
+        'e32',
+        'e33',
+        'e34',
+        'e35',
+        'e36',
+        'e37',
+        'f37',
+        'f36',
+        'f35',
+        'f34',
+        'f33',
+        'f32',
+        'f31',
+        'f30',
+      ]),
+      item('power-wire', 'jumper-wires', ['j30', `B+${railHole(30)}`], RED),
+      item('ground-wire', 'jumper-wires', ['a37', `F-${railHole(37)}`], BLACK),
+      item('clear-wire', 'jumper-wires', ['j36', `B+${railHole(36)}`], RED),
+      item('enable-wire', 'jumper-wires', ['j33', `B-${railHole(33)}`], BLACK),
+      ...signalButton('data', 42, 'g', 32),
+      ...signalButton('shift', 48, 'h', 35),
+      ...signalButton('show', 54, 'j', 34),
+      ...outputLed('A', 7, 'g31'),
+      ...['B', 'C', 'D', 'E', 'F', 'G', 'H'].flatMap((letter, i) =>
+        outputLed(letter, 10 + 3 * i, `${i % 2 ? 'b' : 'a'}${30 + i}`),
+      ),
     ],
   },
   {

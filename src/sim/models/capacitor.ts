@@ -30,6 +30,16 @@ const model: Model = {
     return { amps, volts, text: describe(amps, volts) };
   },
   warnings(part, answers, { amps, volts }) {
+    const maxVolts = part.options.maxVolts as number | undefined;
+    if (maxVolts && (volts ?? 0) > maxVolts + EMPTY_VOLTS)
+      return [
+        {
+          id: 'too-high',
+          level: 'danger',
+          title: 'Too much voltage for this capacitor',
+          text: `It gets ${voltsText(volts!)}, but it is made for at most ${maxVolts}V. A real one can get hot, leak or burst. Use one with a higher voltage printed on it.`,
+        },
+      ];
     if (!part.options.polarized || (volts ?? 0) > -MAX_BACKWARDS_VOLTS) return [];
     // It can also still hold a charge from before, with nothing pushing it backwards anymore.
     const settledVolts = () => voltsAcross(part, answers.settled(), '1', '2') ?? 0;

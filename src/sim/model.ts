@@ -13,7 +13,12 @@ export interface PartInput {
   options: Record<string, unknown>;
   /** True while someone holds this part down. */
   pressed: boolean;
+  /** What a chip knows from a moment ago. Empty when it was just switched on. */
+  memory: Memory;
 }
+
+/** What a chip keeps from one moment to the next. */
+export type Memory = Readonly<Record<string, string | boolean>>;
 
 /** What the solver found, as seen by one part. */
 export interface Answers {
@@ -59,6 +64,8 @@ export type ModelWarning = Omit<Warning, 'items' | 'explains'> & {
 
 export interface Model {
   elements(part: PartInput): Element[];
+  /** For chips: what it knows after this moment. This can change its elements, like switching an output on. */
+  remember?(part: PartInput, answers: Pick<Answers, 'volts'>): Memory;
   reading(part: PartInput, answers: Answers): Reading;
   warnings?(part: PartInput, answers: Answers, reading: Reading): ModelWarning[];
   /** Where current runs through the part, for the moving dots: from one leg to another, and which element carries it. */

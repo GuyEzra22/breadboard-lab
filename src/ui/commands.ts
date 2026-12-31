@@ -17,10 +17,11 @@ interface Sources {
   toggles: Toggles;
   openGallery(): void;
   openHelp(): void;
+  openPartForm(): void;
 }
 
 export function allCommands(sources: Sources): Command[] {
-  const { app, act, circuits, guide, toggles, openGallery, openHelp } = sources;
+  const { app, act, circuits, guide, toggles, openGallery, openHelp, openPartForm } = sources;
 
   const parts = PARTS.filter(def => !def.comingIn).map(def => ({
     name: def.name,
@@ -41,6 +42,7 @@ export function allCommands(sources: Sources): Command[] {
     ...MOODS.map(([mood, name]) =>
       command(mood === 'off' ? name : `Music: ${name}`, () => pickMusic(app, mood)),
     ),
+    command('Add your own part', openPartForm),
     command('Clear the board', () => act.clearBoard()),
     command('New circuit', circuits.startNew),
     command('My circuits', openGallery),
