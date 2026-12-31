@@ -1,6 +1,7 @@
 // Keyboard shortcuts. The help window lists them too, so keep both in step.
 import { partDef } from '../parts';
 import type { App } from './app';
+import { $ } from './dom';
 import type { Interaction } from './interaction';
 import type { Toggles } from './toolbar';
 
@@ -23,6 +24,7 @@ export function shortcuts(app: App, act: Interaction, toggles: Toggles, openPale
     m: toggles.sound,
     c: toggles.dots,
     p: toggles.power,
+    e: toggles['open-code'],
     f: () => scene.view('fit'),
     // The same view keys as on the number pad in Blender.
     0: () => scene.view('home'),
@@ -45,6 +47,9 @@ export function shortcuts(app: App, act: Interaction, toggles: Toggles, openPale
     if (document.querySelector('dialog[open]')) return;
     const key = event.key.toLowerCase();
     const isCtrl = event.ctrlKey || event.metaKey;
+    // The code editor has its own keys. In full screen, the bench behind it can't be seen.
+    const isCoding = document.body.classList.contains('code-full');
+    if (isCoding || $('code').contains(event.target as Node)) return;
     if (isCtrl && key === 'k') {
       event.preventDefault();
       openPalette();

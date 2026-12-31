@@ -5,7 +5,6 @@ import type { App, Selection } from './app';
 import { $, closeButton } from './dom';
 import { holePanel } from './hole-panel';
 import type { Interaction } from './interaction';
-import { isNarrow, PANEL_WIDTH } from './layout';
 import { partPanel, type PanelContent } from './part-panel';
 
 /** Building the panel again would take the slider out of the person's hand. */
@@ -53,7 +52,5 @@ export function details(app: App, act: Interaction) {
         );
     }
     content?.update?.();
-    const width = selection && !isNarrow() ? PANEL_WIDTH : 0;
-    document.documentElement.style.setProperty('--right', `${width}px`);
   });
 }

@@ -21,6 +21,8 @@ import { $, toast } from './ui/dom';
 import { gallery } from './ui/gallery';
 import { help } from './ui/help';
 import { icon } from './ui/icons';
+import './ui/ide/ide.css';
+import { workbench } from './ui/ide/workbench';
 import { Interaction } from './ui/interaction';
 import { updateLayout } from './ui/layout';
 import { musicMenu } from './ui/music-menu';
@@ -59,6 +61,7 @@ details(app, act);
 const bar = contextBar(app, act);
 alerts(app);
 const circuits = circuitActions(app, act);
+workbench(app, act, circuits.save);
 const guide = coach(app, act, bins, circuits.open);
 const toggles = toolbar(app, act, circuits, guide);
 
@@ -81,14 +84,15 @@ function refreshScene() {
   scene.showLabels = settings.labels;
   scene.setNight(settings.night);
   scene.show(sim, pressed, settings.dots);
-  updateLayout(scene);
+  scene.isCovered = settings.codeFullScreen && !!app.codeOf;
+  updateLayout(scene, app.settings.codeWidth);
 }
 app.onReadings(refreshScene);
 // After refreshScene, which passes on whether the app is muted.
 buzzers(app);
 clock(app);
 musicMenu(app);
-addEventListener('resize', () => updateLayout(scene));
+addEventListener('resize', () => updateLayout(scene, app.settings.codeWidth));
 scene.onFrame = bar.follow;
 
 playOpening();
@@ -105,7 +109,7 @@ function hideLoading() {
 
 /** The board builds itself, then the tray slides in. Any click or key skips it. */
 function playOpening() {
-  updateLayout(scene);
+  updateLayout(scene, app.settings.codeWidth);
   const seconds = scene.playOpening();
   app.showNets();
   app.changed();

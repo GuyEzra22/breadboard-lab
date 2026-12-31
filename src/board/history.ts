@@ -1,5 +1,6 @@
 // The open circuit with undo and redo.
 // Circuits are never changed in place, so a step back is just the old value.
+import type { Sketch } from '../code/sketch';
 import { without, type Circuit, type Item } from './circuit';
 
 const MAX_STEPS = 200;
@@ -8,10 +9,14 @@ export class Editor {
   private past: Item[][] = [];
   private future: Item[][] = [];
   private listeners: (() => void)[] = [];
+  private codeListeners: (() => void)[] = [];
   constructor(public circuit: Circuit) {}
 
   onChange(listener: () => void) {
     this.listeners.push(listener);
+  }
+  onCodeChange(listener: () => void) {
+    this.codeListeners.push(listener);
   }
   private emit() {
     for (const listener of this.listeners) listener();
@@ -67,6 +72,11 @@ export class Editor {
     this.emit();
   }
 
+  /** Not a step to undo: the text box has its own undo. */
+  setCode(id: string, sketch: Sketch) {
+    this.circuit = { ...this.circuit, code: { ...this.circuit.code, [id]: sketch } };
+    for (const listener of this.codeListeners) listener();
+  }
   rename(name: string) {
     this.circuit = { ...this.circuit, name };
     this.emit();

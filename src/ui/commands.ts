@@ -38,6 +38,7 @@ export function allCommands(sources: Sources): Command[] {
     command('Labels', toggles.labels),
     command('Current dots', toggles.dots),
     command('Power on or off', toggles.power),
+    command('Code', toggles['open-code']),
     command('Sound', toggles.sound),
     ...MOODS.map(([mood, name]) =>
       command(mood === 'off' ? name : `Music: ${name}`, () => pickMusic(app, mood)),

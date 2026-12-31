@@ -4,7 +4,7 @@ import { partDef } from '../parts';
 import type { App } from './app';
 import { $, el, iconButton, swatches } from './dom';
 import type { Interaction } from './interaction';
-import { isNarrow, PANEL_WIDTH } from './layout';
+import { coveredRight } from './layout';
 
 export function contextBar(app: App, act: Interaction) {
   const bar = $('context');
@@ -51,8 +51,18 @@ export function contextBar(app: App, act: Interaction) {
       onclick: () => app.setProp(item.id, 'on', !item.props.on),
     });
 
+  const code = (item: Item) =>
+    iconButton({ icon: 'code', label: 'Code', onclick: () => app.showCode(item.id) });
+  const usb = (item: Item) =>
+    iconButton({
+      icon: 'usb',
+      label: item.props.usb ? 'Unplug USB' : 'Plug in USB',
+      onclick: () => app.setProp(item.id, 'usb', !item.props.usb),
+    });
+
   function buttonsFor(item: Item): HTMLElement[] {
-    const { legs, sim } = partDef(item.part)!;
+    const { legs, sim, controller } = partDef(item.part)!;
+    if (controller) return [code(item), usb(item), turn(), remove()];
     if (legs === 'wire') return [colors(item), remove()];
     if (legs === 'plug') return [remove('Unplug')];
     if (sim?.model === 'power-module') return [power(item), zoom(), remove()];
@@ -66,8 +76,7 @@ export function contextBar(app: App, act: Interaction) {
     const point = item && !bar.hidden && app.scene.topOf(item.id);
     if (!point) return;
     const half = bar.offsetWidth / 2;
-    const panel = $('info').hidden || isNarrow() ? 0 : PANEL_WIDTH;
-    const x = Math.min(innerWidth - panel - half - 14, Math.max(half + 130, point.x));
+    const x = Math.min(innerWidth - coveredRight() - half - 14, Math.max(half + 130, point.x));
     const y = Math.min(innerHeight - 270, Math.max(118, point.y - 16));
     bar.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
   }

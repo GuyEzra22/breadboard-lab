@@ -1,4 +1,5 @@
 // Turning a circuit into JSON and back. Files from outside are checked piece by piece.
+import { readSketch, type Sketch } from '../code/sketch';
 import { checkOwnPart, ownPartDef, type OwnPart } from '../parts/own';
 import type { OptionDef, PartDef, Props } from '../parts/types';
 import { newId, type Circuit, type FindPart, type Item } from './circuit';
@@ -10,11 +11,14 @@ const VERSION = 1;
 const MAX_NAME_LENGTH = 80;
 
 /** Parts the person added go into the file too, so that it opens on another computer. */
-export function toJson({ name, items }: Circuit, find: FindPart): string {
+export function toJson({ name, items, code = {} }: Circuit, find: FindPart): string {
   const used = new Set(items.map(item => item.part));
   const ownParts = [...used].flatMap(id => find(id)?.own ?? []);
   const parts = ownParts.length ? { ownParts } : {};
-  return JSON.stringify({ format: FORMAT, version: VERSION, name, ...parts, items }, null, 2);
+  const usedCode = Object.entries(code).filter(([id]) => items.some(item => item.id === id));
+  const sketches = usedCode.length ? { code: Object.fromEntries(usedCode) } : {};
+  const file = { format: FORMAT, version: VERSION, name, ...parts, items, ...sketches };
+  return JSON.stringify(file, null, 2);
 }
 
 export interface ReadResult {
@@ -53,7 +57,18 @@ export function fromJson(text: string, find: FindPart): ReadResult {
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, MAX_NAME_LENGTH) : '';
   const used = new Set(items.map(item => item.part));
   const ownParts = [...used].flatMap(id => findAny(id)!.own ?? []);
-  return { circuit: { id: newId(), name: name || 'Imported circuit', items }, skipped, ownParts };
+  const code = codeIn(data.code, items, findAny);
+  const circuit = { id: newId(), name: name || 'Imported circuit', items, ...(code && { code }) };
+  return { circuit, skipped, ownParts };
+}
+
+function codeIn(raw: unknown, items: Item[], find: FindPart): Record<string, Sketch> | undefined {
+  if (!isObject(raw)) return undefined;
+  const sketches = items.flatMap(({ id, part }) => {
+    const sketch = find(part)!.controller && readSketch(raw[id]);
+    return sketch ? [[id, sketch] as const] : [];
+  });
+  return sketches.length ? Object.fromEntries(sketches) : undefined;
 }
 
 function ownPartsIn(raw: unknown): Map<string, PartDef> {
@@ -62,7 +77,7 @@ function ownPartsIn(raw: unknown): Map<string, PartDef> {
   return new Map(defs.map(def => [def.id, def]));
 }
 
-function parseFile(text: string): { name?: unknown; items: unknown[]; ownParts?: unknown } {
+function parseFile(text: string) {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -73,7 +88,8 @@ function parseFile(text: string): { name?: unknown; items: unknown[]; ownParts?:
     throw new Error('This is not a Breadboard Lab circuit file.');
   if (typeof data.version !== 'number' || data.version > VERSION)
     throw new Error('This file was made by a newer version of Breadboard Lab.');
-  return { name: data.name, items: data.items, ownParts: data.ownParts };
+  const { name, items, ownParts, code } = data;
+  return { name, items: items as unknown[], ownParts, code };
 }
 
 /**
