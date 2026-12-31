@@ -7,8 +7,6 @@ import type { Interaction } from './interaction';
 
 const PICTURE = { width: 284, height: 208 };
 const BIGGEST_PILE = 16;
-/** Piles drawn right at the start. The others follow one per frame, so the 3D view never stutters. */
-const PILES_AT_START = 9;
 const DRAG_DISTANCE = 6;
 
 interface Bin {
@@ -60,16 +58,22 @@ export function tray(app: App, act: Interaction) {
       if (pileSize !== bin.pileSize) waitingPiles.set(bin, pileSize);
     }
   }
-  function drawPiles(limit: number) {
-    for (const [bin, pileSize] of [...waitingPiles].slice(0, limit)) {
-      waitingPiles.delete(bin);
-      bin.pileSize = pileSize;
-      app.studio.pile(bin.def, pileSize || 1, bin.canvas, PICTURE);
-    }
+  function drawPile(bin: Bin) {
+    bin.pileSize = waitingPiles.get(bin)!;
+    waitingPiles.delete(bin);
+    app.studio.pile(bin.def, bin.pileSize || 1, bin.canvas, PICTURE);
   }
+  /** One per frame. The bins you can't see wait until the 3D view is still, so it never stutters. */
   function drawWaitingPiles() {
-    drawPiles(1);
     requestAnimationFrame(drawWaitingPiles);
+    if (!waitingPiles.size) return;
+    const waiting = [...waitingPiles.keys()];
+    const next = waiting.find(isInView) ?? (app.scene.isBusy ? undefined : waiting[0]);
+    if (next) drawPile(next);
+  }
+  function isInView({ button }: Bin) {
+    const left = button.offsetLeft - list.scrollLeft;
+    return !button.hidden && left < list.clientWidth && left + button.offsetWidth > 0;
   }
 
   // ---------- search and categories
@@ -169,7 +173,8 @@ export function tray(app: App, act: Interaction) {
 
   app.onChange(updateCounts);
   updateCounts();
-  drawPiles(PILES_AT_START);
+  // Behind the loading screen, so the tray slides in with its pictures.
+  bins.filter(bin => waitingPiles.has(bin) && isInView(bin)).forEach(drawPile);
   drawWaitingPiles();
   filter();
 

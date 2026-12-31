@@ -52,6 +52,7 @@ export class SceneView {
   private ray = new THREE.Raycaster();
   private selectedId: string | null = null;
   private secondsAwake = 2;
+  private isOpening = false;
 
   constructor(
     private stage: HTMLElement,
@@ -331,6 +332,7 @@ export class SceneView {
       this.view('home');
       return 0;
     }
+    this.isOpening = true;
     this.board.playOpening();
     this.rig.jumpTo({ position: V(-52, 13, 46), target: V(-6, 5, 0) });
     this.rig.flyTo(this.homeShot(), 0.42, progress => 1 - (1 - progress) ** 4);
@@ -338,8 +340,44 @@ export class SceneView {
   }
   /** Aims the opening at the whole circuit, once its parts are there. */
   fitOpening() {
-    if (this.rig.isFlying) this.rig.redirect(this.homeShot());
-    else this.view('home');
+    if (this.rig.isFlying) {
+      this.warmUp();
+      this.hideCurrent(true);
+      this.rig.redirect(this.homeShot());
+    } else this.view('home');
+  }
+  /**
+   * The graphics card stops for a moment when it meets a material or a shape for the first time. This
+   * draws everything once behind the loading screen, so that doesn't happen in the middle of the opening.
+   */
+  private warmUp() {
+    const { camera } = this.rig;
+    const position = camera.position.clone();
+    const rotation = camera.quaternion.clone();
+    const waiting = [...this.parts.drawn.values()].filter(({ group }) => !group.visible);
+    const { position: home, target } = this.homeShot();
+    camera.position.copy(home);
+    camera.lookAt(target);
+    for (const { group } of waiting) group.visible = true;
+
+    this.board.warmUp(() => {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.effects.render(0, 0);
+    });
+
+    for (const { group } of waiting) group.visible = false;
+    camera.position.copy(position);
+    camera.quaternion.copy(rotation);
+    this.wakeWithShadows();
+  }
+  /** In the opening, the dots and the glow wait until every part they belong to is there. */
+  private hideCurrent(isHidden: boolean) {
+    this.flow.mesh.visible = !isHidden;
+    this.glow.hide(isHidden);
+  }
+  /** True while the camera or the parts move on their own, as in the opening. */
+  get isBusy() {
+    return !this.board.isReady || this.rig.isFlying || this.animations.isPlaying;
   }
   skipOpening() {
     this.board.skipOpening();
@@ -404,6 +442,10 @@ export class SceneView {
       this.rig.update(seconds),
       !isStill() && this.flow.update(seconds, this.rig.camera.position),
     ];
+    if (this.isOpening && this.board.isReady && !this.animations.isPlaying) {
+      this.isOpening = false;
+      this.hideCurrent(false);
+    }
     this.glow.look(this.rig.camera.position);
 
     if (changing.includes(true)) this.wakeWithShadows(0.2);
