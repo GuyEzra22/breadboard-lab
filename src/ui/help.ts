@@ -9,6 +9,7 @@ const KEYS: [key: string, does: string][] = [
   ['L', 'Labels'],
   ['C', 'Current dots'],
   ['P', 'Power on or off'],
+  ['E', 'Open or close the code'],
   ['Space', 'Press the selected button'],
   ['M', 'Mute'],
   ['F', 'Zoom to the part'],
@@ -53,6 +54,10 @@ export function help(app: App, startGuide: () => void) {
       paragraph(
         'What the simulation does',
         'It works out every voltage and current from how your parts are really connected. LEDs light up by their current, and the yellow dots move faster when more flows. Nothing breaks here: the app warns you when a real part would. A part you add as “Something else” isn’t simulated.',
+      ),
+      paragraph(
+        'Code',
+        'The XIAO ESP32S3 runs code you write in C++, the Arduino way. Place it, plug in its USB cable and click “Code”. In the editor, F1 lists everything it can do, and the palette button changes its colors. For a start that already works, open “Blink with code” in My circuits.',
       ),
       el(
         'div',

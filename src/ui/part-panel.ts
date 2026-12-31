@@ -87,7 +87,7 @@ function readings(app: App, def: PartDef, item: Item) {
     { className: 'now' },
     amps,
     volts,
-    el('span', { textContent: 'Current through it' }),
+    el('span', { textContent: def.controller ? 'Current from USB' : 'Current through it' }),
     el('span', { textContent: voltageLabel(def) }),
     text,
   );
@@ -106,6 +106,7 @@ function readings(app: App, def: PartDef, item: Item) {
 
 function voltageLabel(def: PartDef): string {
   if (def.legs === 'wire') return 'Voltage on it';
+  if (def.controller) return 'On its 3V3 pin';
   return def.sim!.model === 'power-module' ? 'Voltage going in' : 'Voltage across it';
 }
 

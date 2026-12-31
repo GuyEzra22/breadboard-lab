@@ -1,5 +1,5 @@
 import type { FindPart, Item } from '../board/circuit';
-import type { Memory } from './model';
+import type { Memory, PinState, PinStates } from './model';
 import { bitsOnly, outputsOff, outputsOn } from './models/shift-register';
 import { simulate, type Conditions, type Simulation } from './simulate';
 import type { Solution } from './solver';
@@ -24,11 +24,21 @@ export function whyDark(
 ): string {
   const withModel = (model: string) => items.filter(item => find(item.part)?.sim?.model === model);
 
+  const controllers = withModel('microcontroller');
+  const running = controllers.filter(({ id }) => sim.readings.get(id)?.isPowered);
   const modules = withModel('power-module');
-  if (!modules.length) return 'There’s no power on the board. Add the power supply module.';
-  if (modules.every(item => sim.readings.get(item.id)?.volts == null))
-    return 'The power module has nothing plugged in. Add the 9V battery.';
-  if (modules.every(item => !item.props.on)) return 'The power module is switched off.';
+  if (!running.length && !modules.length)
+    return controllers.length
+      ? `The ${find(controllers[0]!.part)!.name} has no power. Plug in its USB cable.`
+      : 'There’s no power on the board. Add the power supply module.';
+  const isUnplugged = ({ id }: Item) => sim.readings.get(id)?.volts == null;
+  const moduleReason = () => {
+    if (modules.every(isUnplugged))
+      return 'The power module has nothing plugged in. Add the 9V battery.';
+    return modules.every(item => !item.props.on) ? 'The power module is switched off.' : null;
+  };
+  const withoutModule = modules.length ? moduleReason() : null;
+  if (withoutModule && !running.length) return withoutModule;
   if ((sim.readings.get(ledId)?.volts ?? 0) < -0.5) return 'It’s backwards.';
 
   const chips = withModel('shift-register');
@@ -50,6 +60,20 @@ export function whyDark(
       ? 'It lights up once the capacitor is full enough.'
       : 'A transistor in its path is switched off.';
 
+  for (const { id, part } of running) {
+    const { controller } = find(part)!;
+    const now = conditions.pins?.get(id) ?? {};
+    const legs = Object.keys(controller!.gpio);
+    const isLitWith = (states: PinStates) =>
+      isLit({ pins: new Map([...(conditions.pins ?? []), [id, { ...now, ...states }]]) });
+    for (const state of ['high', 'low'] as const) {
+      // One try with all pins first: most of the time, the code has nothing to do with it.
+      if (!isLitWith(Object.fromEntries(legs.map(leg => [leg, state])))) continue;
+      const leg = legs.find(leg => isLitWith({ [leg]: state }));
+      if (leg) return pinText(leg, state, now[leg]);
+    }
+  }
+
   if (chips.some(({ id }) => sim.moment.memories.get(id)?.OE)) {
     const enabled = items.map(item =>
       chips.includes(item) ? withOutputsEnabled(item, find) : item,
@@ -66,7 +90,31 @@ export function whyDark(
   // And if every capacitor were empty?
   if (hasCapacitor && isLit({ pressed, seconds: FIRST_INSTANT }))
     return 'A full capacitor lets no current through, so the LED only flashes while the capacitor fills up. For a steady light, take the capacitor out of the LED’s path.';
+  // With a running board next to it, the module only matters when it's what feeds this LED.
+  if (withoutModule) {
+    const powered = items.flatMap(item => {
+      if (!modules.includes(item)) return [item];
+      const on = { ...item, props: { ...item.props, on: true } };
+      return isUnplugged(item) ? [on, batteryFor(item)] : [on];
+    });
+    if (isLit({ pressed }, bitsNow, powered)) return withoutModule;
+  }
   return 'There isn’t a complete path from +, through the LED, to −.';
+}
+
+const batteryFor = ({ id }: Item): Item => ({
+  id: `battery for ${id}`,
+  part: 'battery-9v',
+  holes: [`@${id}.in+`, `@${id}.in-`],
+  rot: 0,
+  props: { volts: 9 },
+});
+
+function pinText(leg: string, needed: PinState, now?: PinState): string {
+  const value = needed.toUpperCase();
+  if (now === 'high' || now === 'low')
+    return `Your code has ${leg} at ${now.toUpperCase()} now. The LED lights up at ${value}.`;
+  return `Your code doesn’t switch ${leg} yet. Write pinMode(${leg}, OUTPUT); in setup() and digitalWrite(${leg}, ${value}); in loop(), then press Upload.`;
 }
 
 const sendBit = (bit: 0 | 1) =>

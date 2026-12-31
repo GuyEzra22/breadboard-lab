@@ -1,4 +1,5 @@
 // The circuit being built: placed parts and how to count and remove them.
+import type { Sketch } from '../code/sketch';
 import type { PartDef, Props } from '../parts/types';
 import { hole } from './holes';
 import { parsePost } from './locate';
@@ -19,6 +20,8 @@ export interface Circuit {
   id: string;
   name: string;
   items: Item[];
+  /** The code of each board that runs code, by item. It isn't in the item, so that undo leaves it alone. */
+  code?: Record<string, Sketch>;
 }
 
 export type FindPart = (id: string) => PartDef | undefined;

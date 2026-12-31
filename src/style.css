@@ -17,6 +17,8 @@
   --label: 'Barlow Semi Condensed', 'Barlow', system-ui, sans-serif;
   --tray: 212px;
   --right: 0px;
+  /* How much of the window the code editor takes. */
+  --code: 0px;
 }
 :root[data-night] {
   color-scheme: dark;
@@ -568,6 +570,7 @@ button.plain {
   scrollbar-width: none;
 }
 #jump button {
+  flex: none;
   background: none;
   box-shadow: none;
   transform: none;
@@ -716,7 +719,7 @@ button.plain {
 /* Details */
 #info {
   position: fixed;
-  right: 16px;
+  right: calc(16px + var(--code));
   top: 70px;
   bottom: calc(var(--tray) + 16px);
   width: 326px;

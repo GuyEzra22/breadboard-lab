@@ -97,6 +97,22 @@ Current moving along something you can see. It is drawn as yellow dots.
 A plain-word message about a mistake. "Danger" means a real part would break or get hot. "Watch" means the circuit won't do what you expect.
 _Avoid_: error, alert
 
+**Controller**:
+A part that runs the person's code, like the XIAO. In the app's text it goes by its own name.
+_Avoid_: board (that's the breadboard), microcontroller (only where the word is explained), device
+
+**Sketch**:
+The code the person writes for one controller. The word comes from Arduino.
+_Avoid_: script, source, project
+
+**Upload**:
+Putting a sketch on a controller. The controller keeps running its last upload, also while the sketch changes.
+_Avoid_: flash, deploy, run
+
+**Program**:
+An uploaded sketch that is running. It starts with the power and stops with it.
+_Avoid_: process, firmware
+
 **Conductor**:
 An item that only passes current on, like a wire or a pressed button. Conductors get the blame in a short circuit.
 

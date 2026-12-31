@@ -17,6 +17,10 @@
   "dependencies": {
     "@fontsource/barlow": "^6.0.1",
     "@fontsource/barlow-semi-condensed": "^6.0.1",
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "@wasm-fmt/clang-format": "^23.1.8",
+    "@yowasp/clang": "^22.0.0-git20695-13",
+    "monaco-editor": "^0.58.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

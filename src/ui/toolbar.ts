@@ -5,12 +5,12 @@ import type { ViewName } from '../view/scene';
 import type { App } from './app';
 import type { Circuits } from './circuits';
 import type { Coach } from './coach';
-import { $, el, swatches } from './dom';
+import { $, el, swatches, toast } from './dom';
 import type { Interaction } from './interaction';
 
 /** Things you can switch on and off, by button, key or the search window. */
 export type Toggles = Record<
-  'wire' | 'xray' | 'dots' | 'labels' | 'night' | 'sound' | 'power',
+  'wire' | 'xray' | 'dots' | 'labels' | 'night' | 'sound' | 'power' | 'open-code',
   () => void
 >;
 
@@ -38,6 +38,16 @@ export function toolbar(app: App, act: Interaction, circuits: Circuits, guide: C
     power: () => {
       const module = powerModule();
       if (module) app.setProp(module.id, 'on', !module.props.on);
+    },
+    'open-code': () => {
+      app.sound.play('tap');
+      const board = app.items.find(item => partDef(item.part)?.controller);
+      if (board) {
+        app.showCode(app.codeOf ? null : board.id);
+        return;
+      }
+      app.select({ type: 'part', id: 'xiao-esp32s3' });
+      toast('Code needs a board to run on. Place the XIAO first, then click Code again.', 7000);
     },
   };
 
@@ -79,6 +89,7 @@ export function toolbar(app: App, act: Interaction, circuits: Circuits, guide: C
     setPressed('labels', labels);
     setPressed('night', night);
     setPressed('sound', !sound);
+    setPressed('open-code', !!app.codeOf);
     $<HTMLButtonElement>('undo').disabled = !app.editor.canUndo;
     $<HTMLButtonElement>('redo').disabled = !app.editor.canRedo;
     $<HTMLButtonElement>('clear').disabled = !app.items.length;

@@ -13,11 +13,15 @@ npm install
 npm run dev
 ```
 
-The browser opens by itself. After the install, everything works offline. Circuits are saved in your browser, so export the ones you want to keep.
+The browser opens by itself. After the install, everything works offline. The C++ compiler and the code editor make that install about 190 MB bigger. Circuits are saved in your browser, so export the ones you want to keep.
 
 ## What is simulated
 
-Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons and pin headers.
+Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons, pin headers and the XIAO ESP32S3.
+
+The XIAO runs real C++, written the Arduino way. So far your code can use `pinMode`, `digitalWrite`, `delay`, `millis`, `micros` and `random`. For the rest, like `digitalRead` and `Serial`, the app says that it isn’t simulated yet. Open the example "Blink with code" to try it.
+
+The code editor is the one from VS Code. It sits next to the bench or fills the window, and it has files, completion, live error checking, a formatter and seven color themes.
 
 You can add your own resistors, LEDs and capacitors in the app, and they are simulated too. Any other part you add can be placed and wired, but not simulated.
 
@@ -33,15 +37,16 @@ You can add your own resistors, LEDs and capacitors in the app, and they are sim
 
 ## Where things are
 
-| Folder       | What it holds                                                                                      |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| `src/parts/` | What each part is. One file per part in `kit/`.                                                    |
-| `src/board/` | Holes, placement rules, what is joined to what, undo, saving.                                      |
-| `src/sim/`   | The simulation. `solver.ts` does the math, and `models/` has one file per kind of part.            |
-| `src/view/`  | The 3D scene. Part shapes are in `shapes/`.                                                        |
-| `src/ui/`    | Everything around the 3D scene. `tools/` has what the mouse does: carry a part, draw a wire, move. |
-| `tests/`     | Unit tests.                                                                                        |
-| `docs/adr/`  | Why the big decisions were made. The project's words are explained in [GLOSSARY.md](GLOSSARY.md).  |
+| Folder       | What it holds                                                                                     |
+| ------------ | ------------------------------------------------------------------------------------------------- |
+| `src/parts/` | What each part is. One file per part in `kit/`.                                                   |
+| `src/board/` | Holes, placement rules, what is joined to what, undo, saving.                                     |
+| `src/sim/`   | The simulation. `solver.ts` does the math, and `models/` has one file per kind of part.           |
+| `src/code/`  | Compiles and runs the code for the XIAO. `core/` holds the Arduino functions it can use.          |
+| `src/view/`  | The 3D scene. Part shapes are in `shapes/`.                                                       |
+| `src/ui/`    | Everything around the 3D scene. `tools/` has what the mouse does, and `ide/` the code editor.     |
+| `tests/`     | Unit tests.                                                                                       |
+| `docs/adr/`  | Why the big decisions were made. The project's words are explained in [GLOSSARY.md](GLOSSARY.md). |
 
 ## Adding a part
 
@@ -55,4 +60,4 @@ New files are found on their own. Nothing else needs to change.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The C++ compiler ([@yowasp/clang](https://www.npmjs.com/package/@yowasp/clang)), the editor ([Monaco](https://github.com/microsoft/monaco-editor)) and the formatter ([clang-format](https://www.npmjs.com/package/@wasm-fmt/clang-format)) are installed by npm and have their own licenses.

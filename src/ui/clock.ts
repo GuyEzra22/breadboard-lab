@@ -1,4 +1,4 @@
-// Lets time pass on the board while a capacitor fills up or empties. Otherwise it stands still.
+// Lets time pass on the board while a capacitor fills up or empties, or code runs. Otherwise it stands still.
 import type { App } from './app';
 
 /** The browser stops calling while the tab is hidden. Time must not jump ahead after that. */
@@ -19,7 +19,7 @@ export function clock(app: App) {
     run();
   }
   function run() {
-    if (frame || !app.sim.isChanging) return;
+    if (frame || !(app.sim.isChanging || app.programs.isRunning)) return;
     frame = requestAnimationFrame(tick);
   }
   app.onChange(() => {

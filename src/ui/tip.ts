@@ -76,6 +76,10 @@ function actionText(action: string, item: Item): string {
       return item.props.on ? 'Click to switch off' : 'Click to switch on';
     case 'press':
       return 'Click and hold to press';
+    case 'usb':
+      return item.props.usb ? 'Click to unplug the USB cable' : 'Click to plug in the USB cable';
+    case 'reset':
+      return 'Click to start your code again';
     default:
       return `Click to change the ${action} rails’ voltage`;
   }

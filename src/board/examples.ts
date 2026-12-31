@@ -6,6 +6,8 @@ export interface Example {
   name: string;
   about: string;
   items: Item[];
+  /** What is already uploaded to each board, by item. */
+  code?: Record<string, string>;
 }
 
 const item = (id: string, part: string, holes: string[], props: Item['props'] = {}): Item => ({
@@ -21,6 +23,10 @@ const power = [
   item('module', 'power-module', MODULE_HOLES, { on: true, front: '5', back: '5' }),
   item('battery', 'battery-9v', ['@module.in+', '@module.in-'], { volts: 9 }),
 ];
+
+/** The holes of one row, from one column to another. */
+const holes = (row: string, from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `${row}${from + i}`);
 
 const RED = { color: RED_WIRE };
 const BLACK = { color: BLACK_WIRE };
@@ -58,6 +64,23 @@ const outputLed = (letter: string, column: number, from: string): Item[] => [
   item(`led-${letter}`, 'led-red', [`d${column}`, `d${column + 1}`], { volts: 2 }),
   item(`resistor-${letter}`, 'resistor-1000', [`b${column + 1}`, `F-${railHole(column + 1)}`]),
 ];
+
+const BLINK = `// Blinks an LED on pin D0.
+
+// Runs once, when the board gets power.
+void setup() {
+  // D0 gives power out, instead of listening.
+  pinMode(D0, OUTPUT);
+}
+
+// Runs again and again, forever.
+void loop() {
+  digitalWrite(D0, HIGH);  // 3.3V: the LED is on
+  delay(1000);             // wait 1000 ms (1 second)
+  digitalWrite(D0, LOW);   // 0V: the LED is off
+  delay(1000);
+}
+`;
 
 export const EXAMPLES: Example[] = [
   {
@@ -244,5 +267,18 @@ export const EXAMPLES: Example[] = [
       item('wire-blue', 'jumper-wires', ['F+28', 'a31'], RED),
       item('black', 'jumper-wires', ['a21', 'F-19'], BLACK),
     ],
+  },
+  {
+    name: 'Blink with code',
+    about:
+      'Your first program: it switches an LED on and off. Change delay(1000) and press Upload.',
+    items: [
+      item('xiao', 'xiao-esp32s3', [...holes('c', 10, 16), ...holes('g', 10, 16)], { usb: true }),
+      item('signal', 'jumper-wires', ['a10', 'a20'], GREEN),
+      item('resistor', 'resistor-220', ['b20', 'b26']),
+      item('led', 'led-red', ['c26', 'c27'], { volts: 2 }),
+      item('black', 'jumper-wires', ['b27', 'j11'], BLACK),
+    ],
+    code: { xiao: BLINK },
   },
 ];

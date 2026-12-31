@@ -23,6 +23,26 @@ describe('circuit files', () => {
     expect(r.circuit.name).toBe('Lamp');
     expect(r.skipped).toEqual([]);
   });
+  it('keep the code of a board, but not that of a board that was taken away', () => {
+    const board = {
+      id: 'xiao',
+      part: 'xiao-esp32s3',
+      holes: [...'0123456'].flatMap(i => `c3${i}`).concat([...'0123456'].map(i => `g3${i}`)),
+      rot: 0,
+      props: { usb: true },
+    };
+    const files = { 'sketch.ino': 'void setup() {}\nvoid loop() {}\n' };
+    const code = { xiao: { files, uploaded: files }, gone: { files } };
+    const text = toJson({ ...circuit, items: [...circuit.items, board], code }, partDef);
+    const back = fromJson(text, partDef);
+    expect(back.skipped).toEqual([]);
+    expect(back.circuit.code).toEqual({ xiao: { files, uploaded: files } });
+  });
+  it('drop damaged code', () => {
+    const code = { w: { files: { 'sketch.ino': 'x' } }, b: 5 };
+    const text = file({ items: circuit.items, code });
+    expect(fromJson(text, partDef).circuit.code).toBeUndefined();
+  });
   it('refuse things that are not circuits, in plain words', () => {
     expect(() => fromJson('{oops', partDef)).toThrow(/not readable/);
     expect(() => fromJson('[]', partDef)).toThrow(/not a Breadboard Lab/);

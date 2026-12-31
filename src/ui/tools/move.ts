@@ -141,6 +141,14 @@ export class MoveTool implements Tool {
       app.setProp(id, 'on', !props.on);
       return;
     }
+    if (action === 'usb') {
+      app.setProp(id, 'usb', !props.usb);
+      return;
+    }
+    if (action === 'reset') {
+      app.controllers.restart(id);
+      return;
+    }
     if (action === 'front' || action === 'back') {
       app.setProp(id, action, NEXT_VOLTAGE[String(props[action])] ?? '5');
       return;

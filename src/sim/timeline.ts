@@ -6,8 +6,9 @@ import { dangerFirst, simulate, type Conditions, type Moment, type Simulation } 
 /** How far a change moves time ahead, in seconds. Too short to notice. */
 const MOMENT = 0.004;
 /**
- * An empty capacitor takes a short burst of current. That's normal and harms nothing, so while
- * things change, a problem only counts once it has lasted this many seconds.
+ * An empty capacitor takes a short burst of current, and code can't switch two pins at the very same
+ * time. That's normal and harms nothing, so while things change or code runs, a problem only counts
+ * once it has lasted this many seconds.
  */
 const BURST_SECONDS = 0.25;
 /**
@@ -42,13 +43,15 @@ export class Timeline {
     const sim = simulate(items, this.find, { ...conditions, before, seconds });
     this.before = sim.moment;
 
-    // After an edit, or once all is still, what isn't true now is solved.
-    if (items !== this.items || !sim.isChanging) this.keepOnly(sim.warnings);
+    // After an edit, or once all is still, what isn't true now is solved. With code running, nothing is
+    // still: a problem can come back with every blink.
+    const isStill = !sim.isChanging && !conditions.pins?.size;
+    if (items !== this.items || isStill) this.keepOnly(sim.warnings);
     else this.fade(sim.warnings, seconds);
     this.items = items;
     for (const warning of sim.warnings) {
       const age = (this.problems.get(warning.id)?.seconds ?? 0) + seconds;
-      const total = sim.isChanging ? Math.min(age, BURST_SECONDS) : BURST_SECONDS;
+      const total = isStill ? BURST_SECONDS : Math.min(age, BURST_SECONDS);
       const isShown = total >= BURST_SECONDS || !!this.problems.get(warning.id)?.isShown;
       this.problems.set(warning.id, { warning, seconds: total, isShown });
     }

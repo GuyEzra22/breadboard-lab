@@ -3,6 +3,7 @@ import { countLeft } from '../board/circuit';
 import { nets, trace } from '../board/connect';
 import type { Editor } from '../board/history';
 import type { Library, Settings } from '../board/library';
+import { Programs } from '../code/programs';
 import { addToTray, partDef, PARTS, takeFromTray } from '../parts';
 import type { OwnPart } from '../parts/own';
 import type { PartDef } from '../parts/types';
@@ -12,6 +13,7 @@ import { Timeline } from '../sim/timeline';
 import type { SceneView } from '../view/scene';
 import type { Studio } from '../view/studio';
 import { hideToast, toast } from './dom';
+import { Controllers } from './controllers';
 import type { Sound } from './sound';
 
 /** item: a part on the board. part: a bin in the tray. */
@@ -24,11 +26,16 @@ export class App {
   guiding = false;
   xray = false;
   sim: Simulation;
+  /** The code that runs on the boards. */
+  readonly programs = new Programs();
+  readonly controllers = new Controllers(this);
   /** Buttons set to stay down. Not saved: nobody holds a button forever. */
   readonly heldDown = new Set<string>();
   /** The button held down with the mouse or keyboard. */
   private pressing: string | null = null;
   private refused = false;
+  /** The board whose code is open. */
+  private codeId: string | null = null;
   private listeners: (() => void)[] = [];
   private readingListeners: (() => void)[] = [];
   private timeline = new Timeline(partDef);
@@ -44,6 +51,8 @@ export class App {
     this.circuitId = editor.circuit.id;
     this.sim = this.solve();
     editor.onChange(() => this.circuitChanged());
+    editor.onCodeChange(() => this.controllers.check());
+    this.onReadings(() => this.controllers.check());
   }
 
   private circuitChanged() {
@@ -52,7 +61,11 @@ export class App {
     this.refused = false;
     if (this.selection?.type === 'item' && !this.selectedItem) this.selection = null;
     for (const id of this.heldDown) if (!this.editor.item(id)) this.heldDown.delete(id);
-    if (this.editor.circuit.id !== this.circuitId) this.timeline.reset();
+    if (this.editor.circuit.id !== this.circuitId) {
+      this.timeline.reset();
+      this.controllers.stopAll();
+      this.codeId = null;
+    }
     this.circuitId = this.editor.circuit.id;
     this.sim = this.solve();
     this.showNets();
@@ -71,8 +84,28 @@ export class App {
     for (const listener of this.listeners) listener();
   }
   passTime(seconds: number) {
-    this.sim = this.solve(seconds);
+    const light = new Map<string, number>();
+    let passed = 0;
+    this.programs.pass(seconds, stretch => {
+      passed += stretch;
+      this.sim = this.solve(stretch);
+      for (const [id, reading] of this.sim.readings)
+        if (reading.light) light.set(id, (light.get(id) ?? 0) + reading.light * stretch);
+    });
+    // While a program starts, or has much to do, less time passes than the frame took, or none.
+    if (!passed) return;
+    for (const [id, total] of light) light.set(id, total / passed);
+    this.sim = { ...this.sim, readings: withLight(this.sim.readings, light) };
     for (const listener of this.readingListeners) listener();
+  }
+
+  get codeOf() {
+    return this.editor.item(this.codeId)?.id ?? null;
+  }
+  /** Opens the code of a board. null closes it. */
+  showCode(id: string | null) {
+    this.codeId = id;
+    this.select(null);
   }
 
   get items() {
@@ -90,12 +123,16 @@ export class App {
     return new Set(this.pressing ? [...this.heldDown, this.pressing] : this.heldDown);
   }
   get conditions() {
-    return { split: this.settings.splitRails, pressed: this.pressed };
+    return {
+      split: this.settings.splitRails,
+      pressed: this.pressed,
+      pins: this.programs.pins,
+    };
   }
   private solve(seconds?: number) {
     return this.timeline.next(this.items, this.conditions, seconds);
   }
-  private solveAgain() {
+  solveAgain() {
     this.sim = this.solve();
     this.changed();
   }
@@ -212,4 +249,14 @@ export class App {
     );
     return false;
   }
+}
+
+/** An eye, too, sees a quickly blinking light as a dimmer one. */
+function withLight(readings: Simulation['readings'], light: Map<string, number>) {
+  return new Map(
+    [...readings].map(([id, reading]) => [
+      id,
+      reading.light === undefined ? reading : { ...reading, light: light.get(id) ?? 0 },
+    ]),
+  );
 }

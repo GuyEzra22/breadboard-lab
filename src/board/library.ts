@@ -27,6 +27,12 @@ export interface Settings {
   music: 'off' | 'lofi' | 'calm' | 'rain';
   /** From 0 to 100. */
   musicVolume: number;
+  /** Width of the code editor next to the bench, in pixels. 0 = not chosen yet. */
+  codeWidth: number;
+  codeFullScreen: boolean;
+  codeSidebar: boolean;
+  codePanel: boolean;
+  codeTheme: string;
 }
 const DEFAULT_SETTINGS: Settings = {
   splitRails: false,
@@ -36,6 +42,11 @@ const DEFAULT_SETTINGS: Settings = {
   dots: true,
   music: 'off',
   musicVolume: 50,
+  codeWidth: 0,
+  codeFullScreen: false,
+  codeSidebar: true,
+  codePanel: true,
+  codeTheme: 'vscode-dark',
 };
 
 const INDEX = 'bbl:index';

@@ -4,7 +4,7 @@ import { metalOf } from '../board/connect';
 import { stripOf } from '../board/holes';
 import { holeUnder, locate, postLoc } from '../board/locate';
 import type { PartDef } from '../parts/types';
-import type { Answers, Memory, Model, PartInput, Reading, Warning } from './model';
+import type { Answers, Memory, Model, PartInput, PinStates, Reading, Warning } from './model';
 import { solve, type Element, type Solution } from './solver';
 import { boardWarnings } from './warnings';
 
@@ -57,6 +57,8 @@ export interface Conditions {
   pressed?: ReadonlySet<string>;
   /** The circuit a moment ago. Without it, all capacitors and chips start empty. */
   before?: Moment;
+  /** What running code does with the legs of its board, by item. */
+  pins?: ReadonlyMap<string, PinStates>;
   /** How much time passes. Without it, everything has had the time to settle. */
   seconds?: number;
 }
@@ -72,9 +74,11 @@ interface SimPart {
 export function simulate(
   items: Item[],
   find: FindPart,
-  { split = false, pressed = new Set(), seconds = Infinity, before }: Conditions = {},
+  { split = false, pressed = new Set(), pins, seconds = Infinity, before }: Conditions = {},
 ): Simulation {
-  const placed = items.flatMap(item => simPart(item, find, pressed.has(item.id)) ?? []);
+  const placed = items.flatMap(
+    item => simPart(item, find, pressed.has(item.id), pins?.get(item.id)) ?? [],
+  );
   const nodeOf = nodeFinder(placed, items, find, split);
   const { moment, isChanging } = passTime(placed, nodeOf, seconds, before);
   const { solution } = moment;
@@ -203,7 +207,12 @@ const elementsOf = (parts: SimPart[]) =>
     }),
   );
 
-function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {
+function simPart(
+  item: Item,
+  find: FindPart,
+  pressed: boolean,
+  pins: PinStates = {},
+): SimPart | null {
   const def = find(item.part);
   const model = def?.sim && models.get(def.sim.model);
   if (!def || !model) return null;
@@ -215,6 +224,7 @@ function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {
     options: def.sim!,
     pressed,
     memory: {},
+    pins,
   };
   return { item, def, model, input };
 }

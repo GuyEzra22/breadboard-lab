@@ -1,6 +1,7 @@
 // The open circuit's name, saving, and moving circuits in and out of the app.
 import { emptyCircuit, type Circuit } from '../board/circuit';
 import type { Example } from '../board/examples';
+import { MAIN_FILE } from '../code/sketch';
 import type { OwnPart } from '../parts/own';
 import { fromJson, toJson } from '../board/file';
 import { partDef } from '../parts';
@@ -20,13 +21,16 @@ export function circuits(app: App, act: Interaction) {
   const filePicker = $<HTMLInputElement>('file');
   const status = $('saved');
 
-  function save() {
+  /** Returns whether it worked. */
+  function save(): boolean {
     try {
       library.save(editor.circuit);
       status.textContent = 'Saved';
+      return true;
     } catch {
       status.textContent = 'Not saved';
       toast('The browser’s storage is full or blocked. Export this circuit to keep it.', 9000);
+      return false;
     }
   }
   function showName() {
@@ -58,7 +62,17 @@ export function circuits(app: App, act: Interaction) {
   }
   /** Opens a fresh copy, so an example can't be spoiled. */
   function openExample(example: Example) {
-    open({ ...emptyCircuit(library.freeName(example.name)), items: example.items });
+    const { items, code } = example;
+    const sketches = Object.entries(code ?? {}).map(([id, text]) => {
+      const files = { [MAIN_FILE]: text };
+      return [id, { files, uploaded: files }] as const;
+    });
+    open({
+      ...emptyCircuit(library.freeName(example.name)),
+      items,
+      ...(code && { code: Object.fromEntries(sketches) }),
+    });
+    if (sketches[0]) app.showCode(sketches[0][0]);
     app.scene.view('home');
   }
   const startNew = () => open(emptyCircuit(library.freeName('My circuit')));
@@ -97,6 +111,7 @@ export function circuits(app: App, act: Interaction) {
     if (file) void importFile(file);
     filePicker.value = '';
   };
+  editor.onCodeChange(save);
   editor.onChange(() => {
     save();
     showName();
