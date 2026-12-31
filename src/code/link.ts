@@ -11,9 +11,14 @@ export interface PinChange {
 
 /** What the bench knows about the pins, for a program that reads them. */
 export interface PinVolts {
-  /** By pin number. null when nothing holds the pin at a voltage. */
-  volts: ReadonlyMap<number, number | null>;
-  /** True while they change by themselves, like with a capacitor. */
+  /** For each part of the round of a dimmed pin. When nothing is dimmed, there is only one. */
+  phases: {
+    /** From 0 to 1: when in the round it starts. */
+    phase: number;
+    /** By pin number. null when nothing holds the pin at a voltage. */
+    volts: ReadonlyMap<number, number | null>;
+  }[];
+  /** True while they can change without this program, like with a capacitor. */
   isChanging: boolean;
   /** How many of the program's own changes are in them. */
   applied: number;
@@ -26,16 +31,19 @@ const HORIZON = 2; // The program promises that nothing more happens before this
 const WRITTEN = 3; // How many changes the program has written so far.
 const READ = 4; // How many of them the app has read.
 const APPLIED = 5; // How many of them are in the voltages below.
-const CHANGING = 6; // 1 while the voltages change by themselves.
+const CHANGING = 6; // 1 while the voltages can change without this program.
 const ASKED = 7; // How often the program has asked for the voltages of this very moment.
 const ANSWERED = 8; // How often it got them.
 const PRINTED = 9; // How many bytes of text the program has written so far.
 const SHOWN = 10; // How many of them the app has taken.
 const TYPED = 11; // How many bytes the person has sent to the program.
 const HEARD = 12; // How many of them the program has read.
-const VOLTS = 13; // For each pin, in microvolts.
+const PHASES = 13; // How many parts the round of the dimmed pins has.
+const STARTS = 14; // For each of these parts, when it starts, in microseconds.
+const MOST_PHASES = 32;
+const VOLTS = STARTS + MOST_PHASES; // For each part and each pin, in microvolts.
 const PINS = 64;
-const CHANGES = VOLTS + PINS;
+const CHANGES = VOLTS + MOST_PHASES * PINS;
 const ROOM = 4096;
 const INPUT = CHANGES + ROOM;
 const INPUT_ROOM = 1024;
@@ -45,6 +53,8 @@ const TEXT_ROOM = 65536;
 const LOOSE = -(2n ** 62n);
 /** The voltages of a circuit that changes by itself may be this old, in microseconds. */
 const OLDEST = 1000;
+/** One round of a dimmed pin: the real board switches it 1000 times a second. */
+const ROUND = 1000;
 
 const STATES: (PinState | undefined)[] = [undefined, 'high', 'low', 'pullup', 'pulldown', 'input'];
 const DIMMED = 7;
@@ -54,7 +64,8 @@ const FULL = 4095;
 const pack = ({ micros, gpio, state }: PinChange) => {
   const isDimmed = typeof state === 'number';
   const kind = isDimmed ? DIMMED : STATES.indexOf(state);
-  const share = isDimmed ? Math.round(state * FULL) : 0;
+  // A dimmed pin is never fully on or off, however small its share is.
+  const share = isDimmed ? Math.min(FULL - 1, Math.max(1, Math.round(state * FULL))) : 0;
   return (BigInt(micros) << 21n) | BigInt((gpio << 15) | (kind << 12) | share);
 };
 const unpack = (packed: bigint): PinChange => {
@@ -108,13 +119,16 @@ export class Link {
   get isAsking() {
     return this.get(ASKED) > this.get(ANSWERED);
   }
-  publish({ volts, isChanging, applied }: PinVolts) {
-    for (const [gpio, value] of volts)
-      Atomics.store(
-        this.cells,
-        VOLTS + gpio,
-        value === null ? LOOSE : BigInt(Math.round(value * 1e6)),
-      );
+  publish({ phases, isChanging, applied }: PinVolts) {
+    const kept = phases.slice(0, MOST_PHASES);
+    kept.forEach(({ phase, volts }, i) => {
+      this.set(STARTS + i, phase * ROUND);
+      for (const [gpio, value] of volts) {
+        const microvolts = value === null ? LOOSE : BigInt(Math.round(value * 1e6));
+        Atomics.store(this.cells, VOLTS + i * PINS + gpio, microvolts);
+      }
+    });
+    this.set(PHASES, kept.length);
     this.set(CHANGING, Number(isChanging));
     this.set(APPLIED, applied);
   }
@@ -150,7 +164,9 @@ export class Link {
   volts(gpio: number, micros: number): number | null {
     const isOld = this.get(CHANGING) === 1 && micros - this.floor > OLDEST;
     if (this.get(APPLIED) < this.get(WRITTEN) || isOld) this.ask(micros);
-    const value = Atomics.load(this.cells, VOLTS + gpio);
+    let part = this.get(PHASES) - 1;
+    while (part > 0 && this.get(STARTS + part) > micros % ROUND) part--;
+    const value = Atomics.load(this.cells, VOLTS + Math.max(0, part) * PINS + gpio);
     return value === LOOSE ? null : Number(value) / 1e6;
   }
   private ask(micros: number) {
@@ -222,6 +238,6 @@ function newMemory() {
   const cells = new BigInt64Array(memory, 0, CELLS);
   // Nothing is known about the pins yet, so the first read has to ask.
   cells[APPLIED] = -1n;
-  cells.fill(LOOSE, VOLTS, VOLTS + PINS);
+  cells.fill(LOOSE, VOLTS, CHANGES);
   return memory;
 }

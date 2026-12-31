@@ -59,6 +59,9 @@ export function serialMonitor(send: (line: string) => void) {
     close() {
       box.hidden = true;
     },
-    clear: () => log?.clear(),
+    clear() {
+      log?.clear();
+      draw();
+    },
   };
 }

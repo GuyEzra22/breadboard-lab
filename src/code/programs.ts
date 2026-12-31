@@ -6,21 +6,28 @@ import { Link, type PinChange } from './link';
 
 /** The most time one frame may spend on the circuit, in milliseconds. After that, the bench runs slower. */
 const MAX_WORK_MS = 9;
+/** What it may take on top of that to get to the end of the frame, when a program holds it up. */
+const MAX_EXTRA_MS = 3;
 /** How far ahead a program may run, in microseconds. A bit more than one frame. */
 const SHORTEST_LEAD = 20_000;
 const LONGEST_LEAD = 60_000;
 /**
- * After an answer, a program often asks again within microseconds. It's worth looking this many times,
- * which takes about a millisecond, instead of leaving it for the next frame.
+ * After an answer, a program often asks again within microseconds. It's worth waiting this long for it,
+ * in milliseconds, instead of leaving it for the next frame. The app stands still meanwhile.
  */
-const LOOKS = 100_000;
+const LONGEST_LOOK_MS = 1;
+const MOST_LOOKS = 10_000;
 /** A program that says nothing for this long, in milliseconds, is busy thinking. Time goes on without it. */
 const SILENT_MS = 100;
 
 /** The circuit, right after some time has passed. */
 export interface Bench {
-  /** The voltage on a leg at this instant. null when nothing holds it. */
-  volts(id: string, leg: string): number | null;
+  /** One for each part of the round of a dimmed pin. */
+  phases: {
+    phase: number;
+    /** The voltage on a leg. null when nothing holds it. */
+    volts(id: string, leg: string): number | null;
+  }[];
   isChanging: boolean;
 }
 
@@ -90,19 +97,22 @@ export class Programs {
     const target = this.now + frame;
     const lead = Math.min(LONGEST_LEAD, Math.max(SHORTEST_LEAD, frame * 1.3));
     const started = this.clock();
-    const isLate = () => this.clock() - started >= MAX_WORK_MS;
+    const isLate = (extra = 0) => this.clock() - started >= MAX_WORK_MS + extra;
     /** Those that got an answer in this frame. They may well ask again. */
     let answered: Program[] = [];
 
     for (;;) {
       for (const program of programs) this.listen(program);
       const reach = Math.min(target, ...programs.map(({ horizon }) => horizon));
-      this.goTo(reach, programs, solve, isLate);
+      this.goTo(reach, programs, solve, () => isLate());
       // No time left for more questions in this frame. The program waits instead of the whole bench: it
-      // looks as if it was a bit slower.
+      // looks as if it was a bit slower. Its changes still count one by one, because a chip needs each of
+      // them. When there are many, the bench does wait.
       if (isLate() && programs.some(({ isAsking }) => isAsking)) {
         const others = programs.filter(({ isAsking }) => !isAsking);
-        this.goTo(Math.min(target, ...others.map(({ horizon }) => horizon)), programs, solve);
+        this.goTo(Math.min(target, ...others.map(({ horizon }) => horizon)), programs, solve, () =>
+          isLate(MAX_EXTRA_MS),
+        );
       }
       const asking = programs.filter(({ isAsking, horizon }) => isAsking && horizon <= this.now);
       for (const { link } of programs) {
@@ -112,7 +122,8 @@ export class Programs {
       for (const { link } of asking) link.answer();
       if (this.now >= target || isLate()) break;
       answered = programs.filter(one => asking.includes(one) || answered.includes(one));
-      if (!answered.some(hasMovedOn)) break;
+      const lookUntil = Math.min(this.clock() + LONGEST_LOOK_MS, started + MAX_WORK_MS);
+      if (!answered.some(program => this.movesOn(program, lookUntil))) break;
     }
     for (const [id, program] of this.running) this.passOnText(id, program);
   }
@@ -121,7 +132,7 @@ export class Programs {
     reach: number,
     programs: Program[],
     solve: (seconds: number) => Bench,
-    isLate = () => false,
+    isLate: () => boolean,
   ) {
     let bench: Bench | null = null;
     while (this.now < reach && !isLate()) {
@@ -134,13 +145,22 @@ export class Programs {
       this.now = next;
     }
     if (!bench) return;
-    const { volts, isChanging } = bench;
+    // Another program can change a pin at any time.
+    const isChanging = bench.isChanging || this.running.size > 1;
     for (const [id, { controller, link, applied }] of this.running) {
-      const byPin = Object.entries(controller.gpio).map(
-        ([leg, pin]) => [pin, volts(id, leg)] as const,
-      );
-      link.publish({ volts: new Map(byPin), isChanging, applied });
+      const phases = bench.phases.map(({ phase, volts }) => ({
+        phase,
+        volts: new Map(Object.entries(controller.gpio).map(([leg, pin]) => [pin, volts(id, leg)])),
+      }));
+      link.publish({ phases, isChanging, applied });
     }
+  }
+
+  /** Waits a very short time for a program that just got an answer. */
+  private movesOn({ link, horizon }: Program, until: number): boolean {
+    for (let look = 0; look < MOST_LOOKS && this.clock() < until; look++)
+      if (link.isAsking || link.horizon > horizon) return true;
+    return false;
   }
 
   private passOnText(id: string, { link }: Program) {
@@ -165,12 +185,6 @@ export class Programs {
   private momentFor(micros: number) {
     return Math.max(micros, this.now + 1);
   }
-}
-
-/** Waits a very short time for a program that just got an answer. */
-function hasMovedOn({ link, horizon }: Program): boolean {
-  for (let look = 0; look < LOOKS; look++) if (link.isAsking || link.horizon > horizon) return true;
-  return false;
 }
 
 function applyChanges(program: Program, now: number) {

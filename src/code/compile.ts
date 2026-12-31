@@ -24,7 +24,7 @@ export async function compile(files: Files, controller: ControllerDef): Promise<
   ];
   const key = await keyOf([sources, args]);
   const known = await stored(key);
-  if (known && WebAssembly.validate(known)) return { program: await WebAssembly.compile(known) };
+  if (known) return { program: await WebAssembly.compile(known) };
 
   const core = await coreObject(sources);
   if (!core.made) return { problems: readFailure(core.messages) };
@@ -54,7 +54,9 @@ async function coreObject({ core }: Tree): Promise<Pick<ClangResult, 'made' | 'm
 async function stored(key: string): Promise<Uint8Array<ArrayBuffer> | undefined> {
   try {
     const found = await (await caches.open(STORE)).match(key);
-    return found && new Uint8Array(await found.arrayBuffer());
+    const bytes = found && new Uint8Array(await found.arrayBuffer());
+    // A damaged one is built again.
+    return bytes && WebAssembly.validate(bytes) ? bytes : undefined;
   } catch {
     // The browser keeps nothing, so it's built again.
     return undefined;

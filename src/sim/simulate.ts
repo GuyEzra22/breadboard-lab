@@ -39,13 +39,19 @@ export interface Moment {
   memories: ReadonlyMap<string, Memory>;
 }
 
+export interface PhaseVolts {
+  /** From 0 to 1: when in the round it starts. */
+  phase: number;
+  volts(loc: string): number | null;
+}
+
 export interface Simulation {
   /** False when no stable answer was found. */
   ok: boolean;
   /** Voltage at a hole or post, compared with the − side. null = not connected to power. */
   volts(loc: string): number | null;
-  /** The voltage at one instant. It differs from `volts` when that is an average over fast changes. */
-  glimpse(loc: string): number | null;
+  /** The voltages in each part of the round of a dimmed pin. `volts` is their average. */
+  phases: PhaseVolts[];
   readings: Map<string, Reading>;
   flows: Flow[];
   warnings: Warning[];
@@ -137,7 +143,8 @@ export function simulate(
 
   // What really happens now, like a short circuit, comes before what is only connected in a wrong way.
   const warnings = tidyWarnings([...partWarnings, ...boardWarnings(items, find, split)]);
-  return { ok: solution.ok, volts, glimpse: volts, readings, flows, warnings, moment, isChanging };
+  const phases = [{ phase, volts }];
+  return { ok: solution.ok, volts, phases, readings, flows, warnings, moment, isChanging };
 }
 
 /** Solves the circuit in short steps. Each one goes on from the last. */

@@ -47,37 +47,45 @@ export class Timeline {
 
   next(items: Item[], conditions: Conditions, seconds = MOMENT): Simulation {
     const phases = phasesOf(conditions.pins);
-    if (phases.length === 1) return this.step(items, conditions, seconds);
-    const rounds = this.isChanging ? Math.ceil(seconds / LONGEST_ROUND) : 1;
+    const rounds = phases.length > 1 && this.isChanging ? Math.ceil(seconds / LONGEST_ROUND) : 1;
     const average = new Average();
-    for (let round = 0; round < rounds; round++)
-      for (const { phase, share } of phases) {
+    let last: Simulation[] = [];
+    for (let round = 0; round < rounds; round++) {
+      last = phases.map(({ phase, share }) => {
         const time = (seconds * share) / rounds;
-        average.add(this.step(items, { ...conditions, phase }, time), time);
-      }
-    return average.result()!;
+        const { before } = this;
+        const sim = simulate(items, this.find, { ...conditions, phase, before, seconds: time });
+        this.before = sim.moment;
+        average.add(sim, time);
+        return sim;
+      });
+      this.isChanging = last.some(sim => sim.isChanging);
+      // Each pulse of a dimmed pin does its harm, however short it is. So a problem in one phase counts
+      // for the whole round.
+      const found = new Map(last.flatMap(sim => sim.warnings).map(one => [one.id, one]));
+      this.count([...found.values()], items, conditions, seconds / rounds);
+    }
+    const shown = [...this.problems.values()].filter(({ isShown }) => isShown);
+    return {
+      ...average.result()!,
+      phases: last.flatMap(sim => sim.phases),
+      warnings: dangerFirst(shown.map(({ warning }) => warning)),
+    };
   }
 
-  private step(items: Item[], conditions: Conditions, seconds: number): Simulation {
-    const { before } = this;
-    const sim = simulate(items, this.find, { ...conditions, before, seconds });
-    this.before = sim.moment;
-    this.isChanging = sim.isChanging;
-
+  private count(warnings: Warning[], items: Item[], conditions: Conditions, seconds: number) {
     // After an edit, or once all is still, what isn't true now is solved. With code running, nothing is
     // still: a problem can come back with every blink.
-    const isStill = !sim.isChanging && !conditions.pins?.size;
-    if (items !== this.items || isStill) this.keepOnly(sim.warnings);
-    else this.fade(sim.warnings, seconds);
+    const isStill = !this.isChanging && !conditions.pins?.size;
+    if (items !== this.items || isStill) this.keepOnly(warnings);
+    else this.fade(warnings, seconds);
     this.items = items;
-    for (const warning of sim.warnings) {
+    for (const warning of warnings) {
       const age = (this.problems.get(warning.id)?.seconds ?? 0) + seconds;
       const total = isStill ? BURST_SECONDS : Math.min(age, BURST_SECONDS);
       const isShown = total >= BURST_SECONDS || !!this.problems.get(warning.id)?.isShown;
       this.problems.set(warning.id, { warning, seconds: total, isShown });
     }
-    const shown = [...this.problems.values()].filter(({ isShown }) => isShown);
-    return { ...sim, warnings: dangerFirst(shown.map(({ warning }) => warning)) };
   }
 
   /** Forgets the other problems, and takes over the order of these. */

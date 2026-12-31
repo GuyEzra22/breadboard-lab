@@ -1,6 +1,7 @@
 // Seeed's XIAO ESP32S3 on header pins: 21 x 17.8 mm. The origin is the leg D0, with the USB socket on the left.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { CONTROLLER_LIGHT } from '../../sim/led-light';
 import { add, box, cyl, decal, FONT, gold, mat, metal, tube, V } from '../build';
 import type { LiveState, Place, Shape, ShapeInput } from '../shape';
 
@@ -121,7 +122,8 @@ export default shape;
 
 export function live(group: THREE.Group, { reading }: LiveState) {
   const lens = group.getObjectByName('lens') as THREE.Mesh;
-  (lens.material as THREE.MeshStandardMaterial).emissiveIntensity = reading?.light ? 3 : 0;
+  (lens.material as THREE.MeshStandardMaterial).emissiveIntensity =
+    (3 * (reading?.light ?? 0)) / CONTROLLER_LIGHT;
 }
 export function route(_: ShapeInput, from: string, to: string, at: Place): THREE.Vector3[] {
   return [at(from), at(from).setY(TOP + 0.9), at(to).setY(TOP + 0.9), at(to)];

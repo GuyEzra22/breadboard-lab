@@ -22,7 +22,9 @@ export function phasesOf(pins?: ReadonlyMap<string, PinStates>): Phase[] {
     Object.values(states).filter(state => typeof state === 'number'),
   );
   const starts = [0, ...new Set(shares)].sort((a, b) => a - b);
-  return starts.map((phase, i) => ({ phase, share: (starts[i + 1] ?? 1) - phase }));
+  return starts
+    .map((phase, i) => ({ phase, share: (starts[i + 1] ?? 1) - phase }))
+    .filter(({ share }) => share > 0);
 }
 
 const keyOf = (flow: Flow) =>
@@ -57,7 +59,6 @@ export class Average {
       flows: this.flows(),
       isChanging: moments.some(({ sim }) => sim.isChanging),
       volts: loc => mean(moments.map(({ sim, seconds }) => [sim.volts(loc), seconds])),
-      glimpse: this.pickOne().glimpse,
     };
   }
 
@@ -67,12 +68,12 @@ export class Average {
     const seen = (light: (reading: Reading) => number | undefined) =>
       seenLight(part(reading => realLight(light(reading) ?? 0))!);
     const [last] = readings.at(-1)!;
-    const brightest = readings.reduce((a, b) => ((b[0].light ?? 0) > (a[0].light ?? 0) ? b : a))[0];
+    const busiest = readings.reduce((a, b) => (isBusier(b[0], a[0]) ? b : a))[0];
     const average: Reading = {
       ...last,
       amps: part(({ amps }) => amps)!,
       volts: part(({ volts }) => volts),
-      text: brightest.light ? brightest.text : last.text,
+      text: busiest.text,
       sound: readings.find(([{ sound }]) => sound)?.[0].sound,
     };
     if (last.light !== undefined) average.light = seen(({ light }) => light);
@@ -95,15 +96,13 @@ export class Average {
       }
     return [...flows.values()];
   }
+}
 
-  private pickOne(): Simulation {
-    let left = Math.random() * this.total;
-    for (const { sim, seconds } of this.moments) {
-      left -= seconds;
-      if (left <= 0) return sim;
-    }
-    return this.moments.at(-1)!.sim;
-  }
+/** An eye or ear notices when a part is on, not the short breaks in between. */
+function isBusier(a: Reading, b: Reading) {
+  const light = (a.light ?? 0) - (b.light ?? 0);
+  const sound = Number(!!a.sound) - Number(!!b.sound);
+  return (light || sound || Math.abs(a.amps) - Math.abs(b.amps)) > 0;
 }
 
 /** Leaves out the moments in which there was nothing to measure. */

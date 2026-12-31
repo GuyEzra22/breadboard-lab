@@ -2,19 +2,29 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../src/board/circuit';
 import { EXAMPLES } from '../src/board/examples';
 import { boardApi } from '../src/code/board-api';
+import type { Link } from '../src/code/link';
 import { Programs } from '../src/code/programs';
 import { SerialLog } from '../src/code/serial-log';
 import { partDef } from '../src/parts';
 import { Average } from '../src/sim/average';
 import type { Simulation } from '../src/sim/simulate';
 import { Timeline } from '../src/sim/timeline';
-import { legVolts } from '../src/ui/app';
+import { benchOf } from '../src/ui/app';
 
 const FRAME = 1 / 60;
 const { controller } = partDef('xiao-esp32s3')!;
 const itemsOf = (name: string) => EXAMPLES.find(example => example.name === name)!.items;
 const setProps = (items: Item[], id: string, props: Item['props']) =>
   items.map(item => (item.id === id ? { ...item, props: { ...item.props, ...props } } : item));
+const I = (id: string, part: string, holes: string[]): Item => ({
+  id,
+  part,
+  holes,
+  rot: 0,
+  props: partDef(part)!.props ?? {},
+});
+/** The hole in the same row, this many columns further. */
+const moved = (hole: string, columns: number) => hole[0]! + (Number(hole.slice(1)) + columns);
 const bytes = (text: string) => new TextEncoder().encode(text);
 
 const [INPUT, OUTPUT, INPUT_PULLUP] = [0x01, 0x03, 0x05];
@@ -42,7 +52,7 @@ function start(items: Item[]) {
     programs.pass(FRAME, seconds => {
       const step = timeline.next(bench.items, { pressed, pins: programs.pins }, seconds);
       average.add(step, seconds);
-      return { volts: (id, leg) => legVolts(step, id, leg), isChanging: step.isChanging };
+      return benchOf(step);
     });
     sim = average.result() ?? sim;
   };
@@ -78,6 +88,59 @@ describe('code that reads its pins', () => {
       expect(api.read(2)).toBe(level);
     }
   });
+  it('measures what the circuit makes of a pin that was just an output', () => {
+    const { api, delay } = start([
+      itemsOf('Breathing light')[0]!,
+      I('down', 'resistor-10000', ['a10', 'j11']),
+    ]);
+    api.setMode(1, OUTPUT);
+    api.write(1, 1);
+    delay(50);
+    expect(api.readNumber(1)).toBeLessThan(10);
+  });
+  it('measures a dimmed signal like the real board: high for its share of the time', () => {
+    const { api, delay } = start([
+      itemsOf('Breathing light')[0]!,
+      I('wire', 'jumper-wires', ['a10', 'a11']),
+    ]);
+    api.setMode(2, INPUT);
+    api.dim(1, 0.25);
+    delay(50);
+    let highs = 0;
+    for (let i = 0; i < 4000; i++) highs += api.read(2);
+    expect(highs / 4000).toBeCloseTo(0.25, 1);
+  });
+  it('sees the short pulses of another board', () => {
+    const [xiao] = itemsOf('Breathing light');
+    const other = { ...xiao!, id: 'other', holes: xiao!.holes.map(hole => moved(hole, 30)) };
+    const { api, programs } = start([
+      xiao!,
+      other,
+      I('wire', 'jumper-wires', ['a11', 'a40']),
+      I('black', 'jumper-wires', ['j11', 'j41']),
+    ]);
+    // The other program has already run ahead: 5 ms high, 5 ms low.
+    let sender!: Link;
+    programs.start('other', controller!, link => {
+      sender = link;
+      return () => undefined;
+    });
+    for (let i = 0; i < 40; i++)
+      sender.write({ micros: i * 5000, gpio: 1, state: i % 2 ? 'high' : 'low' });
+    sender.allowUntil(200_000);
+    sender.waitUntil(200_000);
+    api.setMode(2, INPUT);
+    const from = api.micros();
+    let changes = 0;
+    let last = 0;
+    while (api.micros() - from < 90_000) {
+      const now = api.read(2);
+      changes += Number(now !== last);
+      last = now;
+      api.passTime(200);
+    }
+    expect(changes).toBeGreaterThanOrEqual(16);
+  });
   it('measures a knob from 0 to 4095', () => {
     const items = itemsOf('Knob with code');
     const bench = start(items);
@@ -93,13 +156,6 @@ describe('code that reads its pins', () => {
     expect(at(100)).toBe(4095);
   });
   it('can time how a capacitor fills up', () => {
-    const I = (id: string, part: string, holes: string[]): Item => ({
-      id,
-      part,
-      holes,
-      rot: 0,
-      props: partDef(part)!.props ?? {},
-    });
     const { api, delay } = start([
       itemsOf('Breathing light')[0]!,
       I('resistor', 'resistor-10000', ['b10', 'b20']),
@@ -155,6 +211,49 @@ describe('code that dims', () => {
     expect(red).toBeGreaterThan(green!);
     expect(green).toBeGreaterThan(0.1);
     expect(blue).toBe(0);
+  });
+});
+
+describe('a dimmed pin', () => {
+  const xiao = itemsOf('Breathing light')[0]!;
+  const dimmed = (items: Item[], share: number, seconds = 1) => {
+    const timeline = new Timeline(partDef);
+    const pins = new Map([['xiao', { D0: share }]]);
+    let sim = timeline.next(items, { pins }, FRAME);
+    for (let t = FRAME; t < seconds; t += FRAME) sim = timeline.next(items, { pins }, FRAME);
+    return sim;
+  };
+
+  it('can be very dim, also with a capacitor', () => {
+    const { api, delay, reading } = start([
+      xiao,
+      I('resistor', 'resistor-10000', ['b10', 'b20']),
+      I('capacitor', 'capacitor-10uf', ['c20', 'c21']),
+      I('black', 'jumper-wires', ['a21', 'j11']),
+    ]);
+    api.dim(1, 1 / 16384);
+    delay(100);
+    expect(reading('xiao').isPowered).toBe(true);
+    expect(reading('capacitor').volts).toBeLessThan(0.05);
+  });
+  it('gets a warning when each pulse is too strong, however short it is', () => {
+    const short = [xiao, I('short', 'jumper-wires', ['a10', 'i11'])];
+    expect(dimmed(short, 0.05).warnings.map(({ title }) => title)).toContain(
+      'Too much current through D0',
+    );
+  });
+  it('describes a buzzer by what you hear', () => {
+    const buzzer = dimmed(
+      [
+        xiao,
+        I('buzzer', 'buzzer-active', ['b10', 'b13']),
+        I('black', 'jumper-wires', ['a13', 'j11']),
+      ],
+      0.5,
+    );
+    const { sound, text } = buzzer.readings.get('buzzer')!;
+    expect(sound).toBe('beep');
+    expect(text).not.toBe('Silent.');
   });
 });
 

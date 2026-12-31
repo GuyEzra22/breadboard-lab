@@ -280,8 +280,8 @@ private:
 class HWCDC : public Stream {
 public:
   // USB has a speed of its own, so this number changes nothing.
-  void begin(unsigned long baud = 0) {}
-  void end() {}
+  void begin(unsigned long baud = 0) { isStarted = true; }
+  void end() { isStarted = false; }
   operator bool() const { return true; }
   int available() override;
   int read() override;
@@ -289,7 +289,15 @@ public:
   using Print::write;
   size_t write(uint8_t byte) override;
   size_t write(const uint8_t *bytes, size_t length) override;
-  int availableForWrite() override { return 256; }
+  // Without these, write(0) could also mean an empty text.
+  size_t write(int number) { return write((uint8_t)number); }
+  size_t write(unsigned int number) { return write((uint8_t)number); }
+  size_t write(long number) { return write((uint8_t)number); }
+  size_t write(unsigned long number) { return write((uint8_t)number); }
+  int availableForWrite() override { return isStarted ? 256 : 0; }
+
+private:
+  bool isStarted = false;
 };
 extern HWCDC Serial;
 

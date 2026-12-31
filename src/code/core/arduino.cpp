@@ -9,6 +9,7 @@ FROM_APP("read") int appRead(int pin);
 FROM_APP("readNumber") int appReadNumber(int pin);
 FROM_APP("readMillivolts") int appReadMillivolts(int pin);
 FROM_APP("dim") void appDim(int pin, double share);
+FROM_APP("printTooEarly") void appPrintTooEarly();
 FROM_APP("print") void appPrint(const uint8_t *bytes, size_t length);
 FROM_APP("typed") int appTyped();
 FROM_APP("hear") int appHear(bool isTaken);
@@ -18,27 +19,39 @@ FROM_APP("random") uint32_t appRandom();
 }
 
 extern "C" {
-void pinMode(uint8_t pin, uint8_t mode) { appSetMode(pin, mode); }
+// How many bits analogWrite uses: for each pin that it has taken over, and for the next ones.
+static uint8_t pinBits[256];
+static uint8_t writeBits = 8;
+
+void pinMode(uint8_t pin, uint8_t mode) {
+  pinBits[pin] = 0;
+  appSetMode(pin, mode);
+}
 void digitalWrite(uint8_t pin, uint8_t val) { appWrite(pin, val); }
 int digitalRead(uint8_t pin) { return appRead(pin); }
 
 static uint8_t readBits = 12;
 void analogReadResolution(uint8_t bits) { readBits = constrain(bits, 1, 16); }
 uint16_t analogRead(uint8_t pin) {
+  pinBits[pin] = 0;
   const int value = appReadNumber(pin);
   return readBits < 12 ? value >> (12 - readBits) : value << (readBits - 12);
 }
-uint32_t analogReadMilliVolts(uint8_t pin) { return appReadMillivolts(pin); }
+uint32_t analogReadMilliVolts(uint8_t pin) {
+  pinBits[pin] = 0;
+  return appReadMillivolts(pin);
+}
 
-static uint8_t writeBits = 8;
 void analogWriteResolution(uint8_t pin, uint8_t resolution) {
   writeBits = constrain(resolution, 1, 14);
+  if (pinBits[pin]) pinBits[pin] = writeBits;
 }
 void analogWrite(uint8_t pin, int value) {
   if (value < 0) return;
   // The highest number is always on, not almost always.
-  const int most = (1 << writeBits) - 1;
-  appDim(pin, value >= most ? 1.0 : (double)value / (1 << writeBits));
+  if (!pinBits[pin]) pinBits[pin] = writeBits;
+  const int steps = 1 << pinBits[pin];
+  appDim(pin, value >= steps - 1 ? 1.0 : (double)value / steps);
 }
 
 void shiftOut(uint8_t dataPin, uint8_t clockPin, uint8_t bitOrder, uint8_t val) {
@@ -247,11 +260,15 @@ bool Stream::find(char c) {
 }
 
 HWCDC Serial;
-int HWCDC::available() { return appTyped(); }
-int HWCDC::read() { return appHear(true); }
-int HWCDC::peek() { return appHear(false); }
+int HWCDC::available() { return isStarted ? appTyped() : -1; }
+int HWCDC::read() { return isStarted ? appHear(true) : -1; }
+int HWCDC::peek() { return isStarted ? appHear(false) : -1; }
 size_t HWCDC::write(uint8_t byte) { return write(&byte, 1); }
 size_t HWCDC::write(const uint8_t *bytes, size_t length) {
+  if (!isStarted) {
+    appPrintTooEarly();
+    return 0;
+  }
   appPrint(bytes, length);
   return length;
 }
