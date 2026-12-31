@@ -6,7 +6,7 @@ import { findPlacement, findSocket, offsetsOf, rotateItem } from '../board/place
 import { partDef } from '../parts';
 import type { PartDef } from '../parts/types';
 import type { App } from './app';
-import { $, el } from './dom';
+import { $, el, hideToast, toast } from './dom';
 import { Highlight } from './highlight';
 import { Tip } from './tip';
 import { CarryTool } from './tools/carry';
@@ -253,6 +253,20 @@ export class Interaction {
     this.app.editor.remove(item.id);
   }
 
+  /** Takes everything off the board, as one step to undo. */
+  clearBoard() {
+    const { app } = this;
+    this.cancel();
+    if (!app.items.length) return;
+    app.sound.play('remove');
+    app.editor.setItems([]);
+    app.scene.view('home');
+    toast(
+      'The board is empty. Undo brings everything back. To keep a circuit and start another one, use “New circuit” in My circuits.',
+      8000,
+    );
+  }
+
   /** Places another one like it in the nearest free spot. */
   copySelected() {
     const { app } = this;
@@ -284,6 +298,7 @@ export class Interaction {
 
   undo() {
     this.cancel();
+    hideToast();
     if (this.app.editor.canUndo) this.app.sound.play('tap');
     this.app.editor.undo();
   }

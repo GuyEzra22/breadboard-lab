@@ -37,6 +37,7 @@ export function allCommands(sources: Sources): Command[] {
     command('Current dots', toggles.dots),
     command('Power on or off', toggles.power),
     command('Sound', toggles.sound),
+    command('Clear the board', () => act.clearBoard()),
     command('New circuit', circuits.startNew),
     command('My circuits', openGallery),
     command('Export this circuit', circuits.exportFile),

@@ -1043,7 +1043,8 @@ kbd {
 }
 
 @media (max-width: 1180px) {
-  #find {
+  #find,
+  #clear {
     font-size: 0;
     gap: 0;
     width: 42px;
