@@ -239,7 +239,7 @@ describe('parts with a slider', () => {
   });
   it('drop a saved value outside the range', () => {
     const part = I('part', 'thermistor', ['c15', 'c17'], { celsius: 9999 });
-    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items: [part] }), partDef);
+    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items: [part] }, partDef), partDef);
     expect(circuit.items[0]!.props).toEqual({ celsius: 25 });
   });
 });
@@ -377,7 +377,7 @@ describe('plugs, pins and headers', () => {
 
 describe('examples', () => {
   it.each(EXAMPLES)('$name loads cleanly and has no warnings', ({ items, name }) => {
-    const r = fromJson(toJson({ id: 'x', name, items }), partDef);
+    const r = fromJson(toJson({ id: 'x', name, items }, partDef), partDef);
     expect(r.skipped).toEqual([]);
     expect(r.circuit.items).toHaveLength(items.length);
     expect(titles(r.circuit.items)).toEqual([]);
@@ -394,7 +394,10 @@ describe('examples', () => {
   });
   it('drops settings that make no sense', () => {
     const r = fromJson(
-      toJson({ id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] }),
+      toJson(
+        { id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] },
+        partDef,
+      ),
       partDef,
     );
     expect(r.circuit.items[0]!.props).toEqual({ on: true, front: '5', back: '5' });

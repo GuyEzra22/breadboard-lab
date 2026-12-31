@@ -45,10 +45,18 @@ export function closeButton(onclick: () => void) {
   return button;
 }
 
-/** Closes a dialog when the person clicks outside it. */
+/** Closes a dialog when the person clicks outside it. A drag that only ends outside doesn't count. */
 export function closeOnBackdrop(dialog: HTMLDialogElement) {
+  const isOutside = ({ target, clientX: x, clientY: y }: MouseEvent) => {
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    return target === dialog && (x < left || x > right || y < top || y > bottom);
+  };
+  let startedOutside = false;
+  dialog.onpointerdown = event => {
+    startedOutside = isOutside(event);
+  };
   dialog.onclick = event => {
-    if (event.target === dialog) dialog.close();
+    if (startedOutside && isOutside(event)) dialog.close();
   };
 }
 

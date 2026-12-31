@@ -1,4 +1,5 @@
 // Turning a circuit into JSON and back. Files from outside are checked piece by piece.
+import { checkOwnPart, ownPartDef, type OwnPart } from '../parts/own';
 import type { OptionDef, PartDef, Props } from '../parts/types';
 import { newId, type Circuit, type FindPart, type Item } from './circuit';
 import { parsePost } from './locate';
@@ -8,17 +9,20 @@ const FORMAT = 'breadboard-lab';
 const VERSION = 1;
 const MAX_NAME_LENGTH = 80;
 
-export const toJson = (circuit: Circuit) =>
-  JSON.stringify(
-    { format: FORMAT, version: VERSION, name: circuit.name, items: circuit.items },
-    null,
-    2,
-  );
+/** Parts the person added go into the file too, so that it opens on another computer. */
+export function toJson({ name, items }: Circuit, find: FindPart): string {
+  const used = new Set(items.map(item => item.part));
+  const ownParts = [...used].flatMap(id => find(id)?.own ?? []);
+  const parts = ownParts.length ? { ownParts } : {};
+  return JSON.stringify({ format: FORMAT, version: VERSION, name, ...parts, items }, null, 2);
+}
 
 export interface ReadResult {
   circuit: Circuit;
   /** Why each left-out part was left out, in plain words. */
   skipped: string[];
+  /** Added parts that this circuit uses. */
+  ownParts: OwnPart[];
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -27,13 +31,15 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 /** Throws an Error with a plain-word message when the text is not a circuit file. */
 export function fromJson(text: string, find: FindPart): ReadResult {
   const data = parseFile(text);
+  const inFile = ownPartsIn(data.ownParts);
+  const findAny: FindPart = id => find(id) ?? inFile.get(id);
   const skipped: string[] = [];
   const loaded: { item: Item; order: number }[] = [];
   const ids = new Set<string>();
 
   for (const { raw, order } of socketsFirst(data.items)) {
     const placed = loaded.map(entry => entry.item);
-    const result = readItem(raw, placed, find);
+    const result = readItem(raw, placed, findAny);
     if (typeof result === 'string') {
       skipped.push(result);
       continue;
@@ -45,10 +51,18 @@ export function fromJson(text: string, find: FindPart): ReadResult {
 
   const items = loaded.sort((a, b) => a.order - b.order).map(entry => entry.item);
   const name = typeof data.name === 'string' ? data.name.trim().slice(0, MAX_NAME_LENGTH) : '';
-  return { circuit: { id: newId(), name: name || 'Imported circuit', items }, skipped };
+  const used = new Set(items.map(item => item.part));
+  const ownParts = [...used].flatMap(id => findAny(id)!.own ?? []);
+  return { circuit: { id: newId(), name: name || 'Imported circuit', items }, skipped, ownParts };
 }
 
-function parseFile(text: string): { name?: unknown; items: unknown[] } {
+function ownPartsIn(raw: unknown): Map<string, PartDef> {
+  const checked = (Array.isArray(raw) ? raw : []).map(checkOwnPart);
+  const defs = checked.flatMap(own => (typeof own === 'string' ? [] : [ownPartDef(own)]));
+  return new Map(defs.map(def => [def.id, def]));
+}
+
+function parseFile(text: string): { name?: unknown; items: unknown[]; ownParts?: unknown } {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -59,7 +73,7 @@ function parseFile(text: string): { name?: unknown; items: unknown[] } {
     throw new Error('This is not a Breadboard Lab circuit file.');
   if (typeof data.version !== 'number' || data.version > VERSION)
     throw new Error('This file was made by a newer version of Breadboard Lab.');
-  return { name: data.name, items: data.items };
+  return { name: data.name, items: data.items, ownParts: data.ownParts };
 }
 
 /**

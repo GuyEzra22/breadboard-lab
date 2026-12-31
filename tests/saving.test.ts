@@ -18,7 +18,7 @@ const file = (over: object) =>
 
 describe('circuit files', () => {
   it('come back the same', () => {
-    const r = fromJson(toJson(circuit), partDef);
+    const r = fromJson(toJson(circuit, partDef), partDef);
     expect(r.circuit.items).toEqual(circuit.items);
     expect(r.circuit.name).toBe('Lamp');
     expect(r.skipped).toEqual([]);

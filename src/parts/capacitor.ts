@@ -4,11 +4,16 @@ import type { PartDef } from './types';
 /** The round can. `ohms` is the resistance inside, a usual value for this size. */
 export function electrolytic(
   microfarads: number,
-  { ohms, diameter, height }: { ohms: number; diameter: number; height: number },
+  {
+    ohms,
+    diameter,
+    height,
+    volts = 50,
+  }: { ohms: number; diameter: number; height: number; volts?: number },
 ): PartDef {
   return {
     id: `capacitor-${microfarads}uf`,
-    name: `Electrolytic capacitor ${microfarads}uF 50V`,
+    name: `Electrolytic capacitor ${microfarads}uF ${volts}V`,
     category: 'Capacitors',
     quantity: 5,
     order: microfarads * 1e-6,
@@ -37,11 +42,10 @@ export function electrolytic(
         'Yes, direction matters. The long leg is + and the short leg is −. Backwards, a real one can get hot, leak or burst.',
       howTo:
         'Put it next to an LED and its resistor, between + and −. When the power stops, the LED fades out slowly instead of going dark at once.',
-      check:
-        'The number on the can must say 50V, or at least more than the voltage you use. The amount it stores can really be 20% more or less.',
+      check: `The number on the can must say ${volts}V, or at least more than the voltage you use. The amount it stores can really be 20% more or less.`,
     },
     shape: { kind: 'capacitor-can', diameter, height },
-    sim: { model: 'capacitor', farads: microfarads * 1e-6, ohms, polarized: true },
+    sim: { model: 'capacitor', farads: microfarads * 1e-6, ohms, polarized: true, maxVolts: volts },
   };
 }
 

@@ -7,7 +7,7 @@ import '@fontsource/barlow-semi-condensed/700.css';
 import './style.css';
 import { Editor } from './board/history';
 import { Library } from './board/library';
-import { partDef } from './parts';
+import { addToTray, partDef } from './parts';
 import { alerts } from './ui/alerts';
 import { App } from './ui/app';
 import { buzzers } from './ui/buzzers';
@@ -24,6 +24,7 @@ import { icon } from './ui/icons';
 import { Interaction } from './ui/interaction';
 import { updateLayout } from './ui/layout';
 import { musicMenu } from './ui/music-menu';
+import { ownPartForm } from './ui/own-part-form';
 import { palette } from './ui/palette';
 import { shortcuts } from './ui/shortcuts';
 import { Sound } from './ui/sound';
@@ -41,7 +42,9 @@ await Promise.all(
 ).catch(() => undefined);
 
 const library = new Library(localStorage, partDef);
+library.ownParts.forEach(addToTray);
 const lastTime = library.loadLast();
+lastTime.ownParts.forEach(addToTray);
 const { splitRails, night } = library.settings;
 document.documentElement.toggleAttribute('data-night', night);
 
@@ -61,11 +64,13 @@ const toggles = toolbar(app, act, circuits, guide);
 
 const openGallery = gallery(app, act, circuits);
 const openHelp = help(app, guide.start);
+const openPartForm = ownPartForm(app);
 const openPalette = palette(() =>
-  allCommands({ app, act, circuits, guide, toggles, openGallery, openHelp }),
+  allCommands({ app, act, circuits, guide, toggles, openGallery, openHelp, openPartForm }),
 );
 $('circuits').onclick = openGallery;
 $('help').onclick = openHelp;
+$('add-part').onclick = openPartForm;
 $('find').onclick = openPalette;
 shortcuts(app, act, toggles, openPalette);
 

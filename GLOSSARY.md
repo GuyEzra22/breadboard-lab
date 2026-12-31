@@ -31,6 +31,10 @@ _Avoid_: trace, group
 A kind of thing in the kit, like "220 ohm resistor".
 _Avoid_: component, device
 
+**Own part**:
+A part the person added with the form, because it isn't in the kit's list.
+_Avoid_: custom part, user part
+
 **Item**:
 One part placed in a circuit. Two red LEDs on the board are two items of one part.
 _Avoid_: instance, placed component
