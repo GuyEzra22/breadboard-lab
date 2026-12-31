@@ -44,6 +44,7 @@ export type Element = { id: string } & (
     }
 );
 type Diode = Extract<Element, { kind: 'diode' }>;
+type DiodeCurve = Pick<Diode, 'volts' | 'amps' | 'series'>;
 type Transistor = Extract<Element, { kind: 'transistor' }>;
 type Capacitor = Extract<Element, { kind: 'capacitor' }>;
 type Regulator = Extract<Element, { kind: 'regulator' }>;
@@ -93,9 +94,13 @@ const SMALLEST_OHMS = 1e-4;
 const MAX_GUESSES = 200;
 const MAX_REGULATOR_ROUNDS = 120;
 const FINE_TOLERANCE = 1e-9;
-/** Points that hang on by almost nothing only settle to within a few millionths of a volt. */
-const LOOSE_TOLERANCE = 1e-5;
-const LOOSEN_AFTER = 40;
+/**
+ * A point that hangs on by almost nothing, like the loose leg of an LED, never stops moving by a tiny
+ * bit, because of rounding. From this guess on, it's enough that the guess fits the parts' curves.
+ */
+const LOOSEN_AFTER = 12;
+/** How well it has to fit: a share of the current, plus a few amps too small to matter. */
+const FIT = { share: 1e-5, amps: 1e-12 };
 const HALVE_STEPS_AFTER = 80;
 /** For the second try: conductance from every point to ground, from easy to solve down to none. */
 const EASING_LEAKS = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 0];
@@ -103,7 +108,7 @@ const EASING_LEAKS = [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7, 1e-8, 1e-9, 0];
 /** Current through a diode, and how fast that changes with voltage (its conductance). */
 export function diodeCurrent(
   volts: number,
-  diode: Pick<Diode, 'volts' | 'amps' | 'series'>,
+  diode: DiodeCurve,
   slope = DIODE_SLOPE,
 ): { amps: number; conductance: number } {
   const { series } = diode;
@@ -385,8 +390,9 @@ class GroupSolver {
       next.forEach((volts, i) => {
         change = Math.max(change, Math.abs(volts - this.volts[i]!));
       });
-      const tolerance = guess < LOOSEN_AFTER ? FINE_TOLERANCE : LOOSE_TOLERANCE;
-      const settled = change < tolerance && !this.isLimiting;
+      const isStill = change < FINE_TOLERANCE;
+      const settled =
+        !this.isLimiting && (isStill || (guess >= LOOSEN_AFTER && this.fitsCurves(next)));
 
       // If it keeps jumping between two guesses, take smaller steps.
       const halve = !settled && guess > HALVE_STEPS_AFTER;
@@ -394,6 +400,30 @@ class GroupSolver {
       if (settled) return true;
     }
     return false;
+  }
+
+  /** True when the straight lines used for this answer still match the diodes' real curves there. */
+  private fitsCurves(next: Float64Array): boolean {
+    const voltsAt = (end: string) => {
+      const point = this.pointOf(end);
+      return point === GROUND ? 0 : next[point]!;
+    };
+    const fits = (a: string, b: string, before: number, diode: DiodeCurve, slope?: number) => {
+      const volts = voltsAt(a) - voltsAt(b);
+      const line = diodeCurrent(before, diode, slope);
+      const { amps } = diodeCurrent(volts, diode, slope);
+      const error = Math.abs(line.amps + line.conductance * (volts - before) - amps);
+      return error < FIT.amps + FIT.share * Math.abs(amps);
+    };
+    return this.elements.every(element => {
+      if (element.kind === 'diode')
+        return fits(element.a, element.b, this.voltsBetween(element.a, element.b), element);
+      if (element.kind !== 'transistor' || element === this.heldOff) return true;
+      return junctionsOf(element).every(({ side, base, end, diode }) => {
+        const before = this.junctionVolts.get(`${element.id}/${side}`)!;
+        return fits(base, end, before, diode, TRANSISTOR_SLOPE);
+      });
+    });
   }
 
   /**

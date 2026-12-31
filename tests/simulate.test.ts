@@ -400,3 +400,24 @@ describe('examples', () => {
     expect(r.circuit.items[0]!.props).toEqual({ on: true, front: '5', back: '5' });
   });
 });
+
+describe('a half-built circuit', () => {
+  const loose = [
+    I('to-high', 'jumper-wires', ['F+8', 'a12']),
+    I('high', 'resistor-100000', ['c12', 'c18']),
+    I('to-led', 'jumper-wires', ['F+18', 'a24']),
+    I('resistor', 'resistor-1000', ['c24', 'c30']),
+    I('led', 'led-red', ['d30', 'd31']),
+  ];
+  const orders = (items: Item[]): Item[][] =>
+    items.length < 2
+      ? [items]
+      : items.flatMap(first =>
+          orders(items.filter(item => item !== first)).map(rest => [first, ...rest]),
+        );
+
+  it('gets an answer in every order of its parts', () => {
+    const failed = orders([module(), ...loose]).filter(items => !run([battery, ...items]).ok);
+    expect(failed).toEqual([]);
+  });
+});
