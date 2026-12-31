@@ -20,12 +20,23 @@ export class GlowView {
   );
   private halos: THREE.Sprite[] = [];
   private haloTexture = makeHaloTexture();
+  private glows: Glow[] = [];
+  private isHidden = false;
 
   constructor() {
     this.group.add(...this.lights);
   }
 
   set(glows: Glow[]) {
+    this.glows = glows;
+    this.draw(this.isHidden ? [] : glows);
+  }
+  hide(isHidden: boolean) {
+    this.isHidden = isHidden;
+    this.set(this.glows);
+  }
+
+  private draw(glows: Glow[]) {
     const brightest = [...glows].sort((a, b) => b.strength - a.strength);
     this.lights.forEach((light, i) => {
       const glow = brightest[i];

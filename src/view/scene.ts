@@ -52,6 +52,7 @@ export class SceneView {
   private ray = new THREE.Raycaster();
   private selectedId: string | null = null;
   private secondsAwake = 2;
+  private isOpening = false;
 
   constructor(
     private stage: HTMLElement,
@@ -61,6 +62,7 @@ export class SceneView {
     const { renderer, scene } = this;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = THREE.NeutralToneMapping;
     stage.prepend(renderer.domElement);
     const environment = new THREE.PMREMGenerator(renderer);
@@ -101,6 +103,12 @@ export class SceneView {
     this.secondsAwake = Math.max(this.secondsAwake, seconds);
   }
 
+  /** Like wake, and also draws the shadows again. A camera move alone doesn't change them. */
+  private wakeWithShadows(seconds?: number) {
+    this.renderer.shadowMap.needsUpdate = true;
+    this.wake(seconds);
+  }
+
   // ---------- the circuit
   sync(items: Item[], selectedId: string | null, movingId: string | null = null) {
     this.selectedId = selectedId;
@@ -110,7 +118,7 @@ export class SceneView {
       selectedId && selectedId !== movingId ? this.parts.drawn.get(selectedId) : undefined;
     this.effects.outline('selected', selected ? [selected.group] : []);
     this.handles.show(selected);
-    this.wake();
+    this.wakeWithShadows();
   }
 
   /** A part that was removed or built again must not keep its old outline. */
@@ -140,7 +148,7 @@ export class SceneView {
       'trouble',
       [...new Set(inTrouble)].flatMap(id => this.parts.drawn.get(id)?.group ?? []),
     );
-    this.wake();
+    this.wakeWithShadows();
   }
 
   private glowOf(part: DrawnPart, sim: Simulation): Glow | null {
@@ -191,13 +199,13 @@ export class SceneView {
     else this.ghost.hide();
     // A plug has only one place to go, right on top of the guide's outline.
     if (this.hologram.group) this.hologram.group.visible = def?.legs !== 'plug';
-    this.wake();
+    this.wakeWithShadows();
   }
   /** Shows where the guide wants a part to go. null takes it away. */
   setHologram(def: PartDef | null, points: BuildPoint[] = [], props: Props = {}) {
     if (def) this.hologram.show(def, points, props);
     else this.hologram.hide();
-    this.wake();
+    this.wakeWithShadows();
   }
 
   // ---------- finding what is under the mouse
@@ -271,7 +279,7 @@ export class SceneView {
   }
   setXray(on: boolean) {
     this.board.setXray(on);
-    this.wake();
+    this.wakeWithShadows();
   }
   /**
    * Tells the camera which edges of the window are covered by panels. It's only used the next time the
@@ -324,6 +332,7 @@ export class SceneView {
       this.view('home');
       return 0;
     }
+    this.isOpening = true;
     this.board.playOpening();
     this.rig.jumpTo({ position: V(-52, 13, 46), target: V(-6, 5, 0) });
     this.rig.flyTo(this.homeShot(), 0.42, progress => 1 - (1 - progress) ** 4);
@@ -331,12 +340,48 @@ export class SceneView {
   }
   /** Aims the opening at the whole circuit, once its parts are there. */
   fitOpening() {
-    if (this.rig.isFlying) this.rig.redirect(this.homeShot());
-    else this.view('home');
+    if (this.rig.isFlying) {
+      this.warmUp();
+      this.hideCurrent(true);
+      this.rig.redirect(this.homeShot());
+    } else this.view('home');
+  }
+  /**
+   * The graphics card stops for a moment when it meets a material or a shape for the first time. This
+   * draws everything once behind the loading screen, so that doesn't happen in the middle of the opening.
+   */
+  private warmUp() {
+    const { camera } = this.rig;
+    const position = camera.position.clone();
+    const rotation = camera.quaternion.clone();
+    const waiting = [...this.parts.drawn.values()].filter(({ group }) => !group.visible);
+    const { position: home, target } = this.homeShot();
+    camera.position.copy(home);
+    camera.lookAt(target);
+    for (const { group } of waiting) group.visible = true;
+
+    this.board.warmUp(() => {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.effects.render(0, 0);
+    });
+
+    for (const { group } of waiting) group.visible = false;
+    camera.position.copy(position);
+    camera.quaternion.copy(rotation);
+    this.wakeWithShadows();
+  }
+  /** In the opening, the dots and the glow wait until every part they belong to is there. */
+  private hideCurrent(isHidden: boolean) {
+    this.flow.mesh.visible = !isHidden;
+    this.glow.hide(isHidden);
+  }
+  /** True while the camera or the parts move on their own, as in the opening. */
+  get isBusy() {
+    return !this.board.isReady || this.rig.isFlying || this.animations.isPlaying;
   }
   skipOpening() {
     this.board.skipOpening();
-    this.wake();
+    this.wakeWithShadows();
   }
 
   /** A picture of the circuit as it is now, always from the same angle. */
@@ -363,6 +408,7 @@ export class SceneView {
     camera.lookAt(middle, 1, 0);
     camera.updateMatrixWorld();
     renderer.setRenderTarget(null);
+    renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
     const picture = cropMiddle(source, size);
 
@@ -370,7 +416,7 @@ export class SceneView {
     camera.quaternion.copy(rotation);
     this.rig.applyShift();
     for (const group of hidden) group!.visible = true;
-    this.wake();
+    this.wakeWithShadows();
     return picture.toDataURL(type, 0.82);
   }
 
@@ -385,17 +431,24 @@ export class SceneView {
   private tick(realSeconds: number) {
     const seconds = Math.min(realSeconds, MAX_FRAME_SECONDS);
     // Every one of these has to run, so don't join them with ||.
-    const moving = [
+    const changing = [
       this.bench.update(seconds),
       this.board.update(seconds, isStill()),
       this.board.isReady && this.animations.update(seconds),
-      this.rig.update(seconds),
       this.ghost.update(seconds),
+    ];
+    const moving = [
       this.hologram.update(seconds),
+      this.rig.update(seconds),
       !isStill() && this.flow.update(seconds, this.rig.camera.position),
     ];
+    if (this.isOpening && this.board.isReady && !this.animations.isPlaying) {
+      this.isOpening = false;
+      this.hideCurrent(false);
+    }
     this.glow.look(this.rig.camera.position);
 
+    if (changing.includes(true)) this.wakeWithShadows(0.2);
     if (moving.includes(true)) this.wake(0.2);
     if (this.secondsAwake <= 0) return;
     this.secondsAwake -= seconds;

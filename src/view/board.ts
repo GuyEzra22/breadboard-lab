@@ -111,6 +111,17 @@ export class BoardView {
     this.openingAge = Infinity;
     this.drawOpening();
   }
+  /** Draws the see-through and the solid plastic once, so the graphics card has both ready. */
+  warmUp(draw: () => void) {
+    const age = this.openingAge;
+    for (const moment of [PLASTIC_STARTS + 0.1, PLASTIC_LANDS]) {
+      this.openingAge = moment;
+      this.drawOpening();
+      draw();
+    }
+    this.openingAge = age;
+    this.drawOpening();
+  }
   /** False while the board is still putting itself together. */
   get isReady() {
     return this.openingAge >= PLASTIC_LANDS;

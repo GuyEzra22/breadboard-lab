@@ -36,6 +36,9 @@ export class Animations {
     this.playing.push({ wait: 0, ...animation, progress: 0 });
   }
 
+  get isPlaying() {
+    return this.playing.length > 0;
+  }
   /** Returns true while something is moving. */
   update(seconds: number): boolean {
     if (!this.playing.length) return false;
