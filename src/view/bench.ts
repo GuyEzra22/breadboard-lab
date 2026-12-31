@@ -5,6 +5,8 @@ import { smooth } from './motion';
 
 const MAT = { width: 160, depth: 78, x: -12, z: 4 };
 const FADE_SPEED = 1.8;
+/** From the top down, after everything else, so nothing is painted where something already covers it. */
+const DRAW_LAST = { mat: 1, block: 2, table: 3 };
 
 const NIGHT = new THREE.Color('#04121a');
 const DAY = new THREE.Color('#123f55');
@@ -78,18 +80,24 @@ function makeTable() {
   table.rotation.x = -Math.PI / 2;
   table.position.y = -0.5;
   table.receiveShadow = true;
+  table.renderOrder = DRAW_LAST.table;
   return table;
 }
 
 function makeMat() {
   const top = new THREE.Mesh(
     new THREE.PlaneGeometry(MAT.width, MAT.depth),
-    new THREE.MeshStandardMaterial({ map: matTexture(), roughness: 0.82, transparent: true }),
+    new THREE.MeshStandardMaterial({
+      map: matTexture(),
+      roughness: 0.82,
+      alphaTest: 0.5,
+      alphaToCoverage: true,
+    }),
   );
   top.rotation.x = -Math.PI / 2;
   top.position.set(MAT.x, -0.02, MAT.z);
   top.receiveShadow = true;
-  top.renderOrder = -5;
+  top.renderOrder = DRAW_LAST.mat;
   // A thin block under the mat, only to throw its edge shadow.
   const block = new THREE.Mesh(
     new THREE.BoxGeometry(MAT.width - 1.4, 0.4, MAT.depth - 1.4),
@@ -97,6 +105,7 @@ function makeMat() {
   );
   block.position.set(MAT.x, -0.25, MAT.z);
   block.castShadow = true;
+  block.renderOrder = DRAW_LAST.block;
   return [block, top];
 }
 
