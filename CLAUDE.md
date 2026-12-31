@@ -15,14 +15,16 @@ A local 3D breadboard simulator with the parts one person really owns. The user 
 
 Phases 1 (building), 2 (simulation) and 3 (diode, transistor, potentiometer, sensors, buzzers, RGB LED) are done. Stop after each phase, so the user can try it.
 
-- **Phase 4**: capacitors over time, 74HC595, 4N35, and a form for adding your own part.
-- **Later**: XIAO ESP32S3, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
+- **Phase 4**: capacitors over time (done), 74HC595, 4N35, and a form for adding your own part.
+- **Later**: a code editor for the XIAO, in Arduino C++. Its design isn't decided yet.
+- **Also later**: XIAO ESP32S3, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
 
 A part that waits for its phase has `comingIn` in its file.
 
 ## Workflow
 
-- One branch and one pull request per change. The user pushes, opens and merges: stop after committing, and give them the commands and the pull request text.
+- One branch and one pull request per change. The user reviews before every commit. They also push, open and merge: give them the commands and the pull request text.
+- Big work follows the mattpocock skills: grill, spec, tickets, then build with tests first. For a single part, a short grill is enough.
 - `npm run check` passes before every commit. For anything visible, also try it in the running app.
 - The repository is public. Keep personal details out of files and commits.
 
@@ -36,7 +38,7 @@ A part that waits for its phase has `comingIn` in its file.
 
 ### Issue tracker
 
-GitHub issues, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+Local files in `.scratch/`, which git ignores. Nothing goes to GitHub issues. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
