@@ -10,6 +10,8 @@ const PATHS: Record<string, string> = {
   lamp: '<path d="M8 4h8l4 9H4z"/><path d="M12 13v7M8 20h8"/>',
   sound:
     '<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18.500 6.500a8.500 8.500 0 0 1 0 11"/>',
+  music:
+    '<path d="M9 18V5.500l11-2V16"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/>',
   flow: '<path d="M3 12h11"/><path d="m11 7 5 5-5 5"/><path d="M20 12h.01"/>',
   power: '<path d="M12 3.5v8"/><path d="M7 6.500a7.500 7.500 0 1 0 10 0"/>',
   hold: '<path d="M12 3v9M8 8.500l4 4 4-4"/><path d="M5 17h14v3.500H5z"/>',

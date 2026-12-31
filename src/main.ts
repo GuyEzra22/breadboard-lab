@@ -23,6 +23,7 @@ import { help } from './ui/help';
 import { icon } from './ui/icons';
 import { Interaction } from './ui/interaction';
 import { updateLayout } from './ui/layout';
+import { musicMenu } from './ui/music-menu';
 import { palette } from './ui/palette';
 import { shortcuts } from './ui/shortcuts';
 import { Sound } from './ui/sound';
@@ -81,6 +82,7 @@ app.onReadings(refreshScene);
 // After refreshScene, which passes on whether the app is muted.
 buzzers(app);
 clock(app);
+musicMenu(app);
 addEventListener('resize', () => updateLayout(scene));
 scene.onFrame = bar.follow;
 

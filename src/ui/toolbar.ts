@@ -44,6 +44,7 @@ export function toolbar(app: App, act: Interaction, circuits: Circuits, guide: C
   for (const [id, toggle] of Object.entries(toggles)) $(id).onclick = toggle;
   $('undo').onclick = () => act.undo();
   $('redo').onclick = () => act.redo();
+  $('clear').onclick = () => act.clearBoard();
   $('start-guide').onclick = guide.start;
   $('open-example').onclick = () => circuits.openExample(EXAMPLES[0]!);
   for (const button of document.querySelectorAll<HTMLElement>('[data-v]'))
@@ -80,6 +81,7 @@ export function toolbar(app: App, act: Interaction, circuits: Circuits, guide: C
     setPressed('sound', !sound);
     $<HTMLButtonElement>('undo').disabled = !app.editor.canUndo;
     $<HTMLButtonElement>('redo').disabled = !app.editor.canRedo;
+    $<HTMLButtonElement>('clear').disabled = !app.items.length;
     $('invite').hidden = app.items.length > 0 || app.guiding || act.busy || !!app.selection;
     showPower();
     showWireColors();

@@ -252,6 +252,32 @@ button.plain {
   justify-content: flex-start;
   padding: 0 11px;
 }
+#music-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 170px;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--abs);
+  color: var(--ink);
+  box-shadow: 0 8px 24px #04151d80;
+}
+#music-menu:popover-open {
+  display: grid;
+  gap: 9px;
+}
+#music-menu label {
+  display: grid;
+  gap: 5px;
+  margin-top: 4px;
+  font: 600 15px/1 var(--label);
+}
+#music-menu input {
+  width: 100%;
+  accent-color: var(--amber);
+}
 #colors {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -290,7 +316,7 @@ button.plain {
 }
 #hint {
   position: fixed;
-  left: 16px;
+  left: 136px;
   bottom: calc(var(--tray) + 16px);
   color: #e4f4fa;
   background: #0d2531c7;
@@ -1043,7 +1069,8 @@ kbd {
 }
 
 @media (max-width: 1180px) {
-  #find {
+  #find,
+  #clear {
     font-size: 0;
     gap: 0;
     width: 42px;
