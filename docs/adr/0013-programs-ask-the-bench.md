@@ -1,0 +1,5 @@
+# A program that reads a pin waits for the bench
+
+A program runs in its own thread, a little ahead of the bench, so that its changes are there in time for each frame. A read breaks that: the answer depends on a circuit that hasn't been worked out yet. The program could take the voltage of the last frame, which is simple and fast. But then `digitalWrite` followed by `digitalRead` gives an old value, and reading a chip or a keypad doesn't work. So when something could have changed, the program stops until the bench has caught up with it, and the bench answers many such questions within one frame. When a frame has no time left, the program seems slower. The bench keeps its speed.
+
+A pin that `analogWrite` dims switches about a thousand times a second. The bench doesn't follow each switch. It works out the circuit once for each combination of high and low, and takes the average by time. Light is averaged as light and not as brightness, because that is what an eye does. While a capacitor is changing, it does this in rounds of 4 ms, so the capacitor really charges and discharges.

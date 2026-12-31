@@ -1,6 +1,7 @@
 // Shared state for the panels and the mouse handling.
 import { countLeft } from '../board/circuit';
 import { nets, trace } from '../board/connect';
+import { postLoc } from '../board/locate';
 import type { Editor } from '../board/history';
 import type { Library, Settings } from '../board/library';
 import { Programs } from '../code/programs';
@@ -8,6 +9,7 @@ import { addToTray, partDef, PARTS, takeFromTray } from '../parts';
 import type { OwnPart } from '../parts/own';
 import type { PartDef } from '../parts/types';
 import { RED_WIRE } from '../parts/wire-colors';
+import { Average } from '../sim/average';
 import type { Simulation } from '../sim/simulate';
 import { Timeline } from '../sim/timeline';
 import type { SceneView } from '../view/scene';
@@ -84,18 +86,14 @@ export class App {
     for (const listener of this.listeners) listener();
   }
   passTime(seconds: number) {
-    const light = new Map<string, number>();
-    let passed = 0;
+    const average = new Average();
     this.programs.pass(seconds, stretch => {
-      passed += stretch;
-      this.sim = this.solve(stretch);
-      for (const [id, reading] of this.sim.readings)
-        if (reading.light) light.set(id, (light.get(id) ?? 0) + reading.light * stretch);
+      const sim = this.solve(stretch);
+      average.add(sim, stretch);
+      return { volts: (id, leg) => legVolts(sim, id, leg), isChanging: sim.isChanging };
     });
     // While a program starts, or has much to do, less time passes than the frame took, or none.
-    if (!passed) return;
-    for (const [id, total] of light) light.set(id, total / passed);
-    this.sim = { ...this.sim, readings: withLight(this.sim.readings, light) };
+    this.sim = average.result() ?? this.sim;
     for (const listener of this.readingListeners) listener();
   }
 
@@ -251,12 +249,9 @@ export class App {
   }
 }
 
-/** An eye, too, sees a quickly blinking light as a dimmer one. */
-function withLight(readings: Simulation['readings'], light: Map<string, number>) {
-  return new Map(
-    [...readings].map(([id, reading]) => [
-      id,
-      reading.light === undefined ? reading : { ...reading, light: light.get(id) ?? 0 },
-    ]),
-  );
+/** What a pin of a board gets, compared with the board's own GND. */
+export function legVolts(sim: Simulation, id: string, leg: string): number | null {
+  const volts = sim.glimpse(postLoc(id, leg));
+  const ground = sim.glimpse(postLoc(id, 'GND'));
+  return volts === null || ground === null ? null : volts - ground;
 }

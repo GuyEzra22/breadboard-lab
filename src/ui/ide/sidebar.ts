@@ -1,7 +1,7 @@
 // The files of the sketch, and what every pin of the board does right now.
 import { fileNameProblem, fileNames, MAIN_FILE, type Files } from '../../code/sketch';
 import type { ControllerDef } from '../../parts/types';
-import type { PinStates } from '../../sim/model';
+import { voltsText, type PinState, type PinStates } from '../../sim/model';
 import { el } from '../dom';
 import { icon } from '../icons';
 
@@ -115,26 +115,29 @@ export function sidebar(actions: Actions) {
   }
 
   let shownPins = '';
-  function showPins({ gpio, led }: ControllerDef, states: PinStates | undefined, isOn: boolean) {
+  /** `states` is undefined while the board is off. */
+  function showPins(
+    { gpio, led }: ControllerDef,
+    states: PinStates | undefined,
+    voltsOn: (leg: string) => number | null,
+  ) {
     const entries: [pin: string, number: number][] = [...Object.entries(gpio), ['LED', led.gpio]];
-    const stateOf = (pin: string) => {
-      const state = isOn ? states?.[pin] : undefined;
-      if (pin === 'LED') return state && (state === 'high' ? 'on' : 'off');
-      return state;
-    };
-    const key = JSON.stringify([entries, entries.map(([pin]) => stateOf(pin))]);
+    const rows = entries.map(([pin, number]) => ({
+      pin,
+      number,
+      ...pinText(pin, states?.[pin], () => voltsOn(pin)),
+    }));
+    const key = JSON.stringify(rows);
     if (key === shownPins) return;
     shownPins = key;
     pins.replaceChildren(
-      ...entries.map(([pin, number]) => {
-        const state = stateOf(pin);
-        const isLit = state === 'high' || state === 'on';
+      ...rows.map(({ pin, number, text, isHigh, title }) => {
         const row = el(
           'li',
-          { className: isLit ? 'high' : '' },
+          { className: isHigh ? 'high' : '', title },
           el('b', { textContent: pin }),
           el('span', { textContent: `GPIO ${number}` }),
-          el('em', { textContent: state?.toUpperCase() ?? '–' }),
+          el('em', { textContent: text }),
         );
         row.onpointerenter = () => actions.pointAt(pin);
         row.onpointerleave = () => actions.pointAt(null);
@@ -144,4 +147,26 @@ export function sidebar(actions: Actions) {
   }
 
   return { box, showFiles, showPins, addFile: () => startNaming(null) };
+}
+
+/** What the list says about a pin. An input shows the voltage that it gets. */
+function pinText(pin: string, state: PinState | undefined, volts: () => number | null) {
+  const isLight = pin === 'LED';
+  if (state === undefined) return { text: '–', isHigh: false, title: 'Your code doesn’t use it' };
+  if (typeof state === 'number') {
+    const title =
+      'analogWrite switches it on and off very fast. This is how much of the time it’s on.';
+    return { text: `${Math.round(state * 100)}%`, isHigh: true, title };
+  }
+  if (state === 'high') return { text: isLight ? 'ON' : 'HIGH', isHigh: true, title: '' };
+  if (state === 'low' || isLight)
+    return { text: isLight ? 'OFF' : 'LOW', isHigh: false, title: '' };
+  const now = volts();
+  return now === null
+    ? {
+        text: 'IN loose',
+        isHigh: false,
+        title: 'Your code reads it, but nothing holds it at + or −',
+      }
+    : { text: `IN ${voltsText(now)}`, isHigh: false, title: 'Your code reads it' };
 }

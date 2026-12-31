@@ -113,6 +113,18 @@ _Avoid_: flash, deploy, run
 An uploaded sketch that is running. It starts with the power and stops with it.
 _Avoid_: process, firmware
 
+**Dimmed pin**:
+A pin that the program switches on and off very fast, so that an LED looks less bright.
+_Avoid_: PWM (only where the word is explained), analog output
+
+**Serial Monitor**:
+The place where a person reads what a program prints, and sends text back to it.
+_Avoid_: console, terminal, log
+
+**Note**:
+A message about code that does nothing on the real board either, like switching a pin that isn't an output. It is shown with the output of the build.
+_Avoid_: warning (that's about the circuit)
+
 **Conductor**:
 An item that only passes current on, like a wire or a pressed button. Conductors get the blame in a short circuit.
 

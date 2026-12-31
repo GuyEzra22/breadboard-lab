@@ -1,6 +1,7 @@
 // Ready-made circuits to open and play with.
 import { BLACK_WIRE, RED_WIRE } from '../parts/wire-colors';
 import type { Item } from './circuit';
+import { BLINK, BREATHE, BUTTON, KNOB, NIGHT_LIGHT, RAINBOW, TALK } from './sketches';
 
 export interface Example {
   name: string;
@@ -65,22 +66,18 @@ const outputLed = (letter: string, column: number, from: string): Item[] => [
   item(`resistor-${letter}`, 'resistor-1000', [`b${column + 1}`, `F-${railHole(column + 1)}`]),
 ];
 
-const BLINK = `// Blinks an LED on pin D0.
+/** The XIAO on USB, with its legs in columns 10 to 16. D0 is in column 10, GND in 11 and 3V3 in 12. */
+const xiao = item('xiao', 'xiao-esp32s3', [...holes('c', 10, 16), ...holes('g', 10, 16)], {
+  usb: true,
+});
 
-// Runs once, when the board gets power.
-void setup() {
-  // D0 gives power out, instead of listening.
-  pinMode(D0, OUTPUT);
-}
-
-// Runs again and again, forever.
-void loop() {
-  digitalWrite(D0, HIGH);  // 3.3V: the LED is on
-  delay(1000);             // wait 1000 ms (1 second)
-  digitalWrite(D0, LOW);   // 0V: the LED is off
-  delay(1000);
-}
-`;
+/** An LED and its resistor, from a pin of the XIAO back to its GND. */
+const pinLed = (pinHole: string, column: number, groundHole: string): Item[] => [
+  item('signal', 'jumper-wires', [pinHole, `a${column}`], GREEN),
+  item('resistor', 'resistor-220', [`b${column}`, `b${column + 6}`]),
+  item('led', 'led-red', [`c${column + 6}`, `c${column + 7}`], { volts: 2 }),
+  item('black', 'jumper-wires', [`b${column + 7}`, groundHole], BLACK),
+];
 
 export const EXAMPLES: Example[] = [
   {
@@ -272,13 +269,74 @@ export const EXAMPLES: Example[] = [
     name: 'Blink with code',
     about:
       'Your first program: it switches an LED on and off. Change delay(1000) and press Upload.',
-    items: [
-      item('xiao', 'xiao-esp32s3', [...holes('c', 10, 16), ...holes('g', 10, 16)], { usb: true }),
-      item('signal', 'jumper-wires', ['a10', 'a20'], GREEN),
-      item('resistor', 'resistor-220', ['b20', 'b26']),
-      item('led', 'led-red', ['c26', 'c27'], { volts: 2 }),
-      item('black', 'jumper-wires', ['b27', 'j11'], BLACK),
-    ],
+    items: [xiao, ...pinLed('a10', 20, 'j11')],
     code: { xiao: BLINK },
+  },
+  {
+    name: 'Button with code',
+    about: 'Each press switches the LED on or off. The code reads the button and decides.',
+    items: [
+      xiao,
+      item('button', 'push-button', ['e20', 'f20', 'e22', 'f22']),
+      item('button-signal', 'jumper-wires', ['a11', 'a20'], BLUE),
+      item('button-black', 'jumper-wires', ['j22', 'i11'], BLACK),
+      ...pinLed('a10', 27, 'j11'),
+    ],
+    code: { xiao: BUTTON },
+  },
+  {
+    name: 'Knob with code',
+    about: 'Move the slider of the potentiometer. The code measures it and dims the LED.',
+    items: [
+      xiao,
+      item('potentiometer', 'potentiometer-10k', ['c20', 'c21', 'c22'], { turned: 50 }),
+      item('knob-black', 'jumper-wires', ['a20', 'i11'], BLACK),
+      item('knob-signal', 'jumper-wires', ['a10', 'a21'], BLUE),
+      item('knob-red', 'jumper-wires', ['a22', 'j12'], RED),
+      ...pinLed('a11', 27, 'j11'),
+    ],
+    code: { xiao: KNOB },
+  },
+  {
+    name: 'Breathing light',
+    about: 'The LED slowly gets brighter and dimmer. This is how code dims a light.',
+    items: [xiao, ...pinLed('a10', 20, 'j11')],
+    code: { xiao: BREATHE },
+  },
+  {
+    name: 'Mix colors with code',
+    about: 'The code fades the RGB LED through all its colors, with three dimmed pins.',
+    items: [
+      xiao,
+      item('led', 'led-rgb', ['e28', 'e29', 'e30', 'e31'], { shared: '-' }),
+      item('resistor-red', 'resistor-220', ['d28', 'd22']),
+      item('resistor-green', 'resistor-220', ['c30', 'c36']),
+      item('resistor-blue', 'resistor-220', ['b31', 'b39']),
+      item('wire-red', 'jumper-wires', ['a10', 'a22'], RED),
+      item('wire-green', 'jumper-wires', ['a11', 'a36'], GREEN),
+      item('wire-blue', 'jumper-wires', ['a12', 'a39'], BLUE),
+      item('black', 'jumper-wires', ['a29', 'j11'], BLACK),
+    ],
+    code: { xiao: RAINBOW },
+  },
+  {
+    name: 'Night light with code',
+    about: 'Click the photoresistor and make it dark. The code switches the LED on.',
+    items: [
+      xiao,
+      item('sensor-red', 'jumper-wires', ['a20', 'j12'], RED),
+      item('sensor', 'photoresistor', ['b20', 'b22'], { light: 3 }),
+      item('sensor-signal', 'jumper-wires', ['a10', 'a22'], BLUE),
+      item('sensor-resistor', 'resistor-10000', ['c22', 'c28']),
+      item('sensor-black', 'jumper-wires', ['a28', 'i11'], BLACK),
+      ...pinLed('a11', 32, 'j11'),
+    ],
+    code: { xiao: NIGHT_LIGHT },
+  },
+  {
+    name: 'Talk to the board',
+    about: 'Type on or off in the Serial Monitor, and the LED does what you say.',
+    items: [xiao, ...pinLed('a10', 20, 'j11')],
+    code: { xiao: TALK },
   },
 ];

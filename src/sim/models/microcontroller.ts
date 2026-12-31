@@ -7,7 +7,7 @@ import {
   type Model,
   type ModelWarning,
   type PartInput,
-  type PinState,
+  type SteadyState,
 } from '../model';
 import type { Element } from '../solver';
 
@@ -81,11 +81,21 @@ const hasPower = (part: PartInput, answers: Answers) => chipVolts(part, answers)
 function describe(part: PartInput, isPowered: boolean): string {
   if (!isPowered)
     return part.props.usb ? 'Not enough power to run.' : 'Off. Plug in its USB cable.';
-  const pinsAt = (state: PinState) => legsOf(part).filter(id => part.pins[id] === state);
-  const parts = [
+  const pinsAt = (...states: SteadyState[]) =>
+    legsOf(part).filter(id => states.some(state => part.signals[id] === state));
+  const dimmed = legsOf(part).flatMap(id => {
+    const state = part.signals[id];
+    return typeof state === 'number' ? [`${id} (${Math.round(state * 100)}%)`] : [];
+  });
+  const groups: [name: string, ids: string[]][] = [
     ['HIGH', pinsAt('high')],
     ['LOW', pinsAt('low')],
-  ].flatMap(([name, ids]) => (ids!.length ? [`${name}: ${(ids as string[]).join(', ')}.`] : []));
+    ['Dimmed', dimmed],
+    ['Reads', pinsAt('input', 'pullup', 'pulldown')],
+  ];
+  const parts = groups.flatMap(([name, ids]) =>
+    ids.length ? [`${name}: ${ids.join(', ')}.`] : [],
+  );
   return ['On.', ...parts].join(' ');
 }
 

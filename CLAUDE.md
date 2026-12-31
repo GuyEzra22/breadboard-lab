@@ -15,7 +15,7 @@ A local 3D breadboard simulator with the parts one person really owns. The user 
 
 Phases 1 (building), 2 (simulation), 3 (diode, transistor, potentiometer, sensors, buzzers, RGB LED) and 4 (capacitors, 4N35, 74HC595, a form for adding your own part) are done. Stop after each phase, so the user can try it.
 
-- **Now**: code for the XIAO ESP32S3, in Arduino C++. Done: the board, upload, `digitalWrite` and the code editor. Next: inputs, dimming, the Serial Monitor, the same sketch on the real board.
+- **Now**: code for the XIAO ESP32S3, in Arduino C++. Done: the board, upload, the code editor, inputs, dimming and the Serial Monitor. Next: the same sketch on the real board, once the user has it. A button that saves the sketch as `.ino` comes before that.
 - **Later**: Raspberry Pi Pico, STM32, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
 
 A part that waits for its phase has `comingIn` in its file.

@@ -1,0 +1,177 @@
+// The code of the ready-made circuits. For most people it's the first code for a board that they read,
+// so every new thing is explained. Short lines fit next to the bench.
+
+export const BLINK = `// Blinks an LED on pin D0.
+
+// Runs once, when the board gets power.
+void setup() {
+  // D0 gives power out, instead of listening.
+  pinMode(D0, OUTPUT);
+}
+
+// Runs again and again, forever.
+void loop() {
+  digitalWrite(D0, HIGH);  // 3.3V: the LED is on
+  delay(1000);             // wait 1000 ms (1 second)
+  digitalWrite(D0, LOW);   // 0V: the LED is off
+  delay(1000);
+}
+`;
+
+export const BUTTON = `// Each press switches the LED on or off.
+
+bool isOn = false;      // is the LED on?
+int lastButton = HIGH;  // the button a moment ago
+
+void setup() {
+  pinMode(D0, OUTPUT);  // the LED
+
+  // The button joins D1 to GND. INPUT_PULLUP
+  // holds D1 at HIGH while nobody presses.
+  pinMode(D1, INPUT_PULLUP);
+}
+
+void loop() {
+  // LOW while the button is pressed.
+  int button = digitalRead(D1);
+
+  // Only the start of a press counts,
+  // not how long it is held.
+  if (button == LOW && lastButton == HIGH) {
+    isOn = !isOn;
+    digitalWrite(D0, isOn);
+  }
+  lastButton = button;
+
+  // The metal in a real button bounces for a few
+  // milliseconds. Waiting skips that.
+  delay(20);
+}
+`;
+
+export const KNOB = `// The knob sets how bright the LED is.
+// The Serial Monitor shows the numbers.
+
+void setup() {
+  // Start sending text to the computer.
+  Serial.begin(115200);
+}
+
+void loop() {
+  // From 0 (0V) to 4095 (about 3.1V).
+  int knob = analogRead(A0);
+
+  // analogWrite wants 0 to 255.
+  int brightness = knob / 16;
+  analogWrite(D1, brightness);
+
+  Serial.print("Knob: ");
+  Serial.print(knob);
+  Serial.print("  Brightness: ");
+  Serial.println(brightness);  // and a new line
+
+  delay(100);
+}
+`;
+
+export const BREATHE = `// The LED slowly gets brighter and dimmer,
+// as if it was breathing.
+
+void setup() {
+  // analogWrite needs no pinMode.
+}
+
+void loop() {
+  // From off (0) to fully on (255), step by step.
+  for (int level = 0; level <= 255; level++) {
+    analogWrite(D0, level);
+    delay(6);
+  }
+  // And back.
+  for (int level = 255; level >= 0; level--) {
+    analogWrite(D0, level);
+    delay(6);
+  }
+}
+`;
+
+export const RAINBOW = `// Fades from red to green to blue, and back.
+
+void showColor(int red, int green, int blue) {
+  analogWrite(D0, red);
+  analogWrite(D1, green);
+  analogWrite(D2, blue);
+}
+
+void setup() {
+}
+
+void loop() {
+  for (int i = 0; i <= 255; i++) {
+    showColor(255 - i, i, 0);  // red to green
+    delay(8);
+  }
+  for (int i = 0; i <= 255; i++) {
+    showColor(0, 255 - i, i);  // green to blue
+    delay(8);
+  }
+  for (int i = 0; i <= 255; i++) {
+    showColor(i, 0, 255 - i);  // blue to red
+    delay(8);
+  }
+}
+`;
+
+export const NIGHT_LIGHT = `// Switches the LED on when it gets dark.
+
+// Below this number it counts as dark.
+// Try another one.
+const int DARK = 1500;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(D1, OUTPUT);
+}
+
+void loop() {
+  // More light gives a higher number.
+  int light = analogRead(A0);
+  Serial.println(light);
+
+  if (light < DARK) {
+    digitalWrite(D1, HIGH);
+  } else {
+    digitalWrite(D1, LOW);
+  }
+  delay(200);
+}
+`;
+
+export const TALK = `// Type on or off in the Serial Monitor.
+// The LED does what you say.
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(D0, OUTPUT);
+  Serial.println("Hello! Type on or off.");
+}
+
+void loop() {
+  // Did you send something?
+  if (Serial.available() > 0) {
+    // Read it, up to where you pressed Enter.
+    String line = Serial.readStringUntil('\\n');
+    line.trim();  // drop the spaces around it
+
+    if (line == "on") {
+      digitalWrite(D0, HIGH);
+      Serial.println("The LED is on.");
+    } else if (line == "off") {
+      digitalWrite(D0, LOW);
+      Serial.println("The LED is off.");
+    } else {
+      Serial.println("I don't know: " + line);
+    }
+  }
+}
+`;

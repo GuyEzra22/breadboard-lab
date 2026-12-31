@@ -66,6 +66,10 @@ export interface ControllerDef {
   gpio: Record<string, number>;
   /** The little light on the board that code can switch. */
   led: { gpio: number; litWhen: 'high' | 'low' };
+  /** What the chip takes for HIGH when it reads a leg, in volts. */
+  highFrom: number;
+  /** The legs that can measure a voltage, and the voltage at which the number stops growing. */
+  analog: { legs: string[]; fullVolts: number };
   /** The names a sketch can use, on top of the legs' own names. */
   pinNames: Record<string, number>;
   /** Says which board this is, for code that asks. */

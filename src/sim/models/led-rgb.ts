@@ -1,4 +1,4 @@
-import { BURN_AMPS, brightness, STEADY_MAX_AMPS } from '../led-light';
+import { BURN_AMPS, brightness, mixedColor, STEADY_MAX_AMPS } from '../led-light';
 import {
   ampsText,
   voltsAcross,
@@ -30,15 +30,6 @@ const lights = (part: PartInput, answers: Answers) =>
     return { id, amps, volts: voltsAcross(part, answers, from!, to!), light: brightness(amps) };
   });
 
-/** One color for all three lights. Mixes are dimmed, or white would drown out the whole board. */
-function mixed(strengths: number[]): string {
-  const strongest = Math.max(...strengths);
-  const total = strengths.reduce((sum, strength) => sum + strength, 0);
-  const dimming = (strongest / total) ** 0.6;
-  const channels = strengths.map(strength => Math.round((255 * dimming * strength) / strongest));
-  return `rgb(${channels.join(', ')})`;
-}
-
 const model: Model = {
   elements: part =>
     COLORS.map(({ id, volts }) => {
@@ -61,11 +52,13 @@ const model: Model = {
     const all = lights(part, answers);
     const lit = all.filter(({ light }) => light > 0);
     const volts = all.flatMap(light => light.volts ?? []);
+    const colors = all.map(({ light }) => light);
     return {
       amps: all.reduce((sum, { amps }) => sum + amps, 0),
       volts: volts.length ? Math.max(...volts) : null,
-      light: Math.max(...all.map(({ light }) => light)),
-      ...(lit.length && { color: mixed(all.map(({ light }) => light)) }),
+      light: Math.max(...colors),
+      colors,
+      color: mixedColor(colors),
       text: lit.length
         ? `Lit: ${lit.map(({ id }) => id).join(' + ')}.`
         : `Dark. The shared leg goes to ${isSharedPlus(part) ? '+' : '−'}, and each color to the other side through a resistor.`,
