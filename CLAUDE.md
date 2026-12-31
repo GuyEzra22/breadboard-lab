@@ -15,7 +15,7 @@ A local 3D breadboard simulator with the parts one person really owns. The user 
 
 Phases 1 (building), 2 (simulation) and 3 (diode, transistor, potentiometer, sensors, buzzers, RGB LED) are done. Stop after each phase, so the user can try it.
 
-- **Phase 4**: capacitors over time (done), 4N35 (done), 74HC595, and a form for adding your own part.
+- **Phase 4**: capacitors over time (done), 4N35 (done), 74HC595 (done), and a form for adding your own part.
 - **Later**: a code editor for the XIAO, in Arduino C++. Its design isn't decided yet.
 - **Also later**: XIAO ESP32S3, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
 

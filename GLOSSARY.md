@@ -80,7 +80,11 @@ What the simulation found for one item: its current, its voltage, and how bright
 _Avoid_: result, measurement
 
 **Charge**:
-The voltage a capacitor holds. It carries over from one moment to the next. Everything else is worked out again.
+The voltage a capacitor holds. It carries over from one moment to the next. Only charges and bits do that. Everything else is worked out again.
+
+**Bit**:
+One 1 or 0 that a chip remembers. A chip loses its bits when its power is gone.
+_Avoid_: flag, value
 
 **Flow**:
 Current moving along something you can see. It is drawn as yellow dots.

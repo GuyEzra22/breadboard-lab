@@ -17,9 +17,9 @@ The browser opens by itself. After the install, everything works offline. Circui
 
 ## What is simulated
 
-Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, the 4N35 optocoupler, push buttons and pin headers.
+Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons and pin headers.
 
-Coming in phase 4: 74HC595 and a form for adding your own parts.
+Coming in phase 4: a form for adding your own parts.
 
 ## Commands
 

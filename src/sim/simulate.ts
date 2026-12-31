@@ -4,7 +4,7 @@ import { metalOf } from '../board/connect';
 import { stripOf } from '../board/holes';
 import { holeUnder, locate, postLoc } from '../board/locate';
 import type { PartDef } from '../parts/types';
-import type { Answers, Model, PartInput, Reading, Warning } from './model';
+import type { Answers, Memory, Model, PartInput, Reading, Warning } from './model';
 import { solve, type Element, type Solution } from './solver';
 import { boardWarnings } from './warnings';
 
@@ -23,10 +23,20 @@ const SETTLED_SPEED = 5e-4;
 /** With less current than this, in amps, a capacitor has settled too. Small ones never get slow. */
 const SETTLED_AMPS = 1e-8;
 
+/** Chips that switch each other settle in a few rounds. After this many, they never will. */
+const MAX_CHIP_ROUNDS = 40;
+
 /** Current moving along something you can see: through a part, or along a strip between two holes. */
 export type Flow = { amps: number } & (
   { item: string; from: string; to: string } | { strip: [from: string, to: string] }
 );
+
+/** All that carries over from one moment to the next. */
+export interface Moment {
+  solution: Solution;
+  /** What each chip knows, by item. */
+  memories: ReadonlyMap<string, Memory>;
+}
 
 export interface Simulation {
   /** False when no stable answer was found. */
@@ -37,7 +47,7 @@ export interface Simulation {
   flows: Flow[];
   warnings: Warning[];
   /** To go on from here, a moment later. */
-  solution: Solution;
+  moment: Moment;
   /** True while a capacitor is filling up or emptying. */
   isChanging: boolean;
 }
@@ -45,8 +55,8 @@ export interface Simulation {
 export interface Conditions {
   split?: boolean;
   pressed?: ReadonlySet<string>;
-  /** The circuit a moment ago. Without it, all capacitors start empty. */
-  before?: Solution;
+  /** The circuit a moment ago. Without it, all capacitors and chips start empty. */
+  before?: Moment;
   /** How much time passes. Without it, everything has had the time to settle. */
   seconds?: number;
 }
@@ -57,7 +67,6 @@ interface SimPart {
   def: PartDef;
   model: Model;
   input: PartInput;
-  elements: Element[];
 }
 
 export function simulate(
@@ -65,16 +74,14 @@ export function simulate(
   find: FindPart,
   { split = false, pressed = new Set(), seconds = Infinity, before }: Conditions = {},
 ): Simulation {
-  const parts = items.flatMap(item => simPart(item, find, pressed.has(item.id)) ?? []);
-  const nodeOf = nodeFinder(parts, items, find, split);
-  const elements = parts.flatMap(part => part.elements);
-  const { solution, isChanging } = passTime(elements, nodeOf, seconds, before);
-  const voltsIn =
-    ({ ok, volts }: Solution) =>
-    (loc: string) =>
-      ok ? (volts.get(nodeOf(loc)) ?? null) : null;
-  const volts = voltsIn(solution);
-  const settled = () => ({ volts: voltsIn(solve(elements, nodeOf)) });
+  const placed = items.flatMap(item => simPart(item, find, pressed.has(item.id)) ?? []);
+  const nodeOf = nodeFinder(placed, items, find, split);
+  const { moment, isChanging } = passTime(placed, nodeOf, seconds, before);
+  const { solution } = moment;
+  const parts = remind(placed, moment.memories);
+  const elements = elementsOf(parts);
+  const volts = voltsIn(solution, nodeOf);
+  const settled = () => ({ volts: voltsIn(solve(elements, nodeOf), nodeOf) });
 
   const readings = new Map<string, Reading>();
   const partWarnings: Warning[] = [];
@@ -109,38 +116,92 @@ export function simulate(
       }
       flows.push(...partFlows(part, answers));
     }
-    flows.push(...stripFlows(parts, solution, items, find, split));
+    flows.push(...stripFlows(parts, elements, solution, items, find, split));
   }
 
   // What really happens now, like a short circuit, comes before what is only connected in a wrong way.
   const warnings = tidyWarnings([...partWarnings, ...boardWarnings(items, find, split)]);
-  return { ok: solution.ok, volts, readings, flows, warnings, solution, isChanging };
+  return { ok: solution.ok, volts, readings, flows, warnings, moment, isChanging };
 }
 
 /** Solves the circuit in short steps. Each one goes on from the last. */
 function passTime(
-  elements: Element[],
+  parts: SimPart[],
   nodeOf: (end: string) => string,
   seconds: number,
-  before?: Solution,
+  before?: Moment,
 ) {
-  const hasCapacitors = elements.some(element => element.kind === 'capacitor');
+  const hasCapacitors = elementsOf(parts).some(element => element.kind === 'capacitor');
   const steps = hasCapacitors && seconds < Infinity ? Math.ceil(seconds / LONGEST_STEP) : 1;
   const stepSeconds = seconds / steps;
 
   let last = before;
-  let solution = solve(elements, nodeOf, stepSeconds, last);
-  for (let step = 1; step < steps && solution.ok; step++) {
-    last = solution;
-    solution = solve(elements, nodeOf, stepSeconds, last);
+  let moment = nextMoment(parts, nodeOf, stepSeconds, last);
+  for (let step = 1; step < steps && moment.solution.ok; step++) {
+    last = moment;
+    moment = nextMoment(parts, nodeOf, stepSeconds, last);
   }
+  const { solution } = moment;
   const isChanging = [...solution.charges].some(([id, volts]) => {
-    const change = Math.abs(volts - (last?.charges.get(id) ?? 0));
+    const change = Math.abs(volts - (last?.solution.charges.get(id) ?? 0));
     const amps = Math.abs(solution.amps.get(id)!);
     return change > SETTLED_SPEED * stepSeconds && amps > SETTLED_AMPS;
   });
-  return { solution, isChanging: solution.ok && isChanging };
+  return { moment, isChanging: solution.ok && isChanging };
 }
+
+/**
+ * Solves one step. When that makes a chip switch, its outputs are different, so the same step is
+ * solved again until every chip stays as it is. All chips switch at once, like on a shared clock.
+ */
+function nextMoment(
+  parts: SimPart[],
+  nodeOf: (end: string) => string,
+  seconds: number,
+  before?: Moment,
+): Moment {
+  let memories: Moment['memories'] = before?.memories ?? new Map<string, Memory>();
+  for (let round = 0; ; round++) {
+    const reminded = remind(parts, memories);
+    const solution = solve(elementsOf(reminded), nodeOf, seconds, before?.solution);
+    if (!solution.ok) return { solution, memories };
+
+    const volts = voltsIn(solution, nodeOf);
+    const next = new Map(
+      reminded.flatMap(({ item, model, input }) =>
+        model.remember ? [[item.id, model.remember(input, { volts })] as const] : [],
+      ),
+    );
+    const isStill = [...next].every(([id, memory]) => isSame(memory, memories.get(id)));
+    memories = next;
+    if (isStill) return { solution, memories };
+    if (round === MAX_CHIP_ROUNDS) return { solution: { ...solution, ok: false }, memories };
+  }
+}
+
+const isSame = (a: Memory, b: Memory = {}) => JSON.stringify(a) === JSON.stringify(b);
+
+const voltsIn =
+  ({ ok, volts }: Solution, nodeOf: (end: string) => string) =>
+  (loc: string) =>
+    ok ? (volts.get(nodeOf(loc)) ?? null) : null;
+
+const remind = (parts: SimPart[], memories: Moment['memories']): SimPart[] =>
+  parts.map(part => ({
+    ...part,
+    input: { ...part.input, memory: memories.get(part.item.id) ?? {} },
+  }));
+
+/** The elements of all parts. Each id starts with its item's id. */
+const elementsOf = (parts: SimPart[]) =>
+  parts.flatMap(({ item, model, input }) =>
+    model.elements(input).map((element): Element => {
+      const id = `${item.id}/${element.id}`;
+      return element.kind === 'light'
+        ? { ...element, id, lamp: `${item.id}/${element.lamp}` }
+        : { ...element, id };
+    }),
+  );
 
 function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {
   const def = find(item.part);
@@ -153,14 +214,9 @@ function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {
     props: { ...def.props, ...item.props },
     options: def.sim!,
     pressed,
+    memory: {},
   };
-  const elements = model.elements(input).map((element): Element => {
-    const id = `${item.id}/${element.id}`;
-    return element.kind === 'light'
-      ? { ...element, id, lamp: `${item.id}/${element.lamp}` }
-      : { ...element, id };
-  });
-  return { item, def, model, input, elements };
+  return { item, def, model, input };
 }
 
 /** Says which piece of metal the end of a leg, a hole or a post belongs to. */
@@ -211,13 +267,14 @@ function currentOut(end: string, elements: Element[], solution: Solution): numbe
 /** Along a strip, the current between two neighboring legs is everything that came in before them. */
 function stripFlows(
   parts: SimPart[],
+  elements: Element[],
   solution: Solution,
   items: Item[],
   find: FindPart,
   split: boolean,
 ): Flow[] {
   const legsOnStrip = new Map<string, { hole: string; position: number; amps: number }[]>();
-  for (const { item, def, input, elements } of parts)
+  for (const { item, def, input } of parts)
     def.pins.forEach((pin, i) => {
       const hole = holeUnder(item.holes[i]!, items, find);
       if (!hole) return;

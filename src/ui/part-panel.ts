@@ -12,7 +12,7 @@ import type { Interaction } from './interaction';
 import { turntable } from './turntable';
 
 /** With more pins than this, the list of legs becomes one line. */
-const MAX_LISTED_PINS = 8;
+const MAX_LISTED_PINS = 16;
 const MAX_QUANTITY = 999;
 
 export interface PanelContent {
