@@ -154,9 +154,12 @@ function simPart(item: Item, find: FindPart, pressed: boolean): SimPart | null {
     options: def.sim!,
     pressed,
   };
-  const elements = model
-    .elements(input)
-    .map((element): Element => ({ ...element, id: `${item.id}/${element.id}` }));
+  const elements = model.elements(input).map((element): Element => {
+    const id = `${item.id}/${element.id}`;
+    return element.kind === 'light'
+      ? { ...element, id, lamp: `${item.id}/${element.lamp}` }
+      : { ...element, id };
+  });
   return { item, def, model, input, elements };
 }
 

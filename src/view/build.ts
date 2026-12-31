@@ -99,6 +99,14 @@ export function canvasTexture(
   return texture;
 }
 
+/** Writes in the middle, smaller when the text would be wider than `width`. */
+export function fitText(ctx: CanvasRenderingContext2D, text: string, size: number, width: number) {
+  ctx.font = `600 ${size}px ${FONT}`;
+  const shrink = Math.min(1, width / ctx.measureText(text).width);
+  ctx.font = `600 ${size * shrink}px ${FONT}`;
+  ctx.fillText(text, 0, 0);
+}
+
 /** Printing on a flat surface. (0, 0) is its middle, and `scale` is its sharpness in pixels per hole pitch. */
 export function decal(
   parent: THREE.Object3D,

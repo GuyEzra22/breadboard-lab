@@ -152,6 +152,22 @@ export const EXAMPLES: Example[] = [
     ],
   },
   {
+    name: 'Switch with light',
+    about: 'Hold the button. A light inside the 4N35 switches the LED on the other side.',
+    items: [
+      ...power,
+      item('red', 'jumper-wires', ['F+8', 'a10'], RED),
+      item('button', 'push-button', ['e10', 'f10', 'e12', 'f12']),
+      item('limit', 'resistor-330', ['c12', 'c20']),
+      item('chip', 'optocoupler-4n35', ['e20', 'e21', 'e22', 'f22', 'f21', 'f20']),
+      item('light-minus', 'jumper-wires', ['a21', 'F-20'], BLACK),
+      item('emitter', 'jumper-wires', ['j22', 'B-20'], BLACK),
+      item('led', 'led-red', ['g25', 'g21'], { volts: 2 }),
+      item('resistor', 'resistor-220', ['i25', 'i31']),
+      item('plus', 'jumper-wires', ['j31', 'B+26'], RED),
+    ],
+  },
+  {
     name: 'Mix colors',
     about: 'All three colors of the RGB LED are on. Delete a red wire to change the mix.',
     items: [
