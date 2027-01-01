@@ -1,3 +1,4 @@
+import { CONTROLLER_LIGHT } from '../led-light';
 import {
   ampsText,
   voltsAcross,
@@ -35,9 +36,6 @@ const USB_OHMS = 0.1;
 const USB_PORT_AMPS = 0.5;
 const SHORT_AMPS = 3;
 const MAX_5V_VOLTS = 5.5;
-
-/** The light on the board is tiny next to an LED. */
-const SMALL_LIGHT = 0.04;
 
 const legsOf = (part: PartInput) => part.options.legs as string[];
 
@@ -212,7 +210,7 @@ const model: Model = {
       amps: answers.amps('usb'),
       volts: voltsAcross(part, answers, '#3V3', '#GND'),
       isPowered,
-      light: isPowered && part.pins.LED === 'high' ? SMALL_LIGHT : 0,
+      light: isPowered && part.pins.LED === 'high' ? CONTROLLER_LIGHT : 0,
       text: describe(part, isPowered),
     };
   },

@@ -5,6 +5,8 @@ export const STEADY_MAX_AMPS = 0.0205;
 export const BURN_AMPS = 0.03;
 const VISIBLE_AMPS = 2e-5;
 const MAX_LIGHT = 1.7;
+/** The light on a controller is tiny next to an LED. */
+export const CONTROLLER_LIGHT = 0.04;
 
 /** Eyes notice changes in dim light more than in bright light, so brightness is not a straight line. */
 const EYE = 0.45;

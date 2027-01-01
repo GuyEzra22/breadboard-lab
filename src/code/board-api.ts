@@ -87,7 +87,11 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
       return undefined;
     }
     uses.set(pin, 'measured');
-    drive(pin, 'input');
+    if (driven.get(pin) !== 'input') {
+      drive(pin, 'input');
+      // Once the pin is let go, its voltage needs a moment to become what the circuit makes of it.
+      passTime();
+    }
     const volts = voltsOn(pin, call) ?? Math.random() * analog.fullVolts;
     return Math.min(analog.fullVolts, Math.max(0, volts));
   }
@@ -148,6 +152,11 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
       return Math.round((volts / analog.fullVolts) * FULL_NUMBER);
     },
     readMillivolts: (pin: number) => Math.round((measure(pin, 'analogReadMilliVolts') ?? 0) * 1000),
+    printTooEarly() {
+      sayOnce(
+        'Serial prints nothing yet. Put Serial.begin(115200) in setup(), before the first print.',
+      );
+    },
     print(bytes: Uint8Array) {
       link.print(bytes);
       // USB carries about one byte in a microsecond.

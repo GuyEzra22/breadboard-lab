@@ -4,7 +4,7 @@ import { nets, trace } from '../board/connect';
 import { postLoc } from '../board/locate';
 import type { Editor } from '../board/history';
 import type { Library, Settings } from '../board/library';
-import { Programs } from '../code/programs';
+import { Programs, type Bench } from '../code/programs';
 import { addToTray, partDef, PARTS, takeFromTray } from '../parts';
 import type { OwnPart } from '../parts/own';
 import type { PartDef } from '../parts/types';
@@ -90,7 +90,7 @@ export class App {
     this.programs.pass(seconds, stretch => {
       const sim = this.solve(stretch);
       average.add(sim, stretch);
-      return { volts: (id, leg) => legVolts(sim, id, leg), isChanging: sim.isChanging };
+      return benchOf(sim);
     });
     // While a program starts, or has much to do, less time passes than the frame took, or none.
     this.sim = average.result() ?? this.sim;
@@ -250,8 +250,21 @@ export class App {
 }
 
 /** What a pin of a board gets, compared with the board's own GND. */
-export function legVolts(sim: Simulation, id: string, leg: string): number | null {
-  const volts = sim.glimpse(postLoc(id, leg));
-  const ground = sim.glimpse(postLoc(id, 'GND'));
+export function legVolts(
+  { volts: voltsAt }: Pick<Simulation, 'volts'>,
+  id: string,
+  leg: string,
+): number | null {
+  const volts = voltsAt(postLoc(id, leg));
+  const ground = voltsAt(postLoc(id, 'GND'));
   return volts === null || ground === null ? null : volts - ground;
 }
+
+/** What the programs get to know about the circuit. */
+export const benchOf = ({ phases, isChanging }: Simulation): Bench => ({
+  phases: phases.map(one => ({
+    phase: one.phase,
+    volts: (id, leg) => legVolts(one, id, leg),
+  })),
+  isChanging,
+});

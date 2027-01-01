@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { arduinoDoc } from '../src/code/arduino-docs';
 import { readCompletions, readSignatures } from '../src/code/analyze';
 import { Link } from '../src/code/link';
@@ -204,7 +204,7 @@ describe('the shared clock', () => {
       clock += FRAME * 1000;
       programs.pass(FRAME, seconds => {
         stretches.push([Number(seconds.toFixed(6)), programs.pins.get('xiao')!.D0]);
-        return { volts: () => 0, isChanging: false };
+        return { phases: [], isChanging: false };
       });
       return stretches;
     };
@@ -240,6 +240,31 @@ describe('the shared clock', () => {
     promise(link, 50000);
     pass();
     expect(programs.pins.get('xiao')!.LED).toBe('high');
+  });
+  it('stops in time when a program has made very many changes and then asks', () => {
+    let clock = 0;
+    let solved = 0;
+    const programs = new Programs(() => clock);
+    let link!: Link;
+    programs.start('xiao', controller!, shared => {
+      link = shared;
+      return () => undefined;
+    });
+    for (let i = 1; i <= 2000; i++)
+      link.write({ micros: i, gpio: 1, state: i % 2 ? 'high' : 'low' });
+    vi.spyOn(Atomics, 'wait').mockImplementationOnce(() => {
+      programs.pass(FRAME, () => {
+        solved++;
+        clock += 0.3;
+        return { phases: [], isChanging: false };
+      });
+      link.answer();
+      return 'ok';
+    });
+    link.volts(1, 2001);
+    vi.restoreAllMocks();
+    expect(clock).toBeLessThan(13);
+    expect(solved).toBeGreaterThan(10);
   });
   it('lets go of the pins when the program stops', () => {
     const { programs, stopped } = bench();
