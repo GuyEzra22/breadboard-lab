@@ -16,6 +16,8 @@ interface Program {
   reason?: string;
   /** What it said about its pins, until someone has read it. */
   notes: string[];
+  /** All of them since the start. Each one is only said once. */
+  said: Set<string>;
 }
 
 const controllerOf = (item: Item): ControllerDef | undefined => partDef(item.part)?.controller;
@@ -27,6 +29,15 @@ export class Controllers {
 
   constructor(private app: App) {
     app.programs.onText = (id, bytes) => this.serial(id).add(bytes);
+    app.programs.onNote = (id, text) => this.addNote(id, text);
+  }
+
+  private addNote(id: string, text: string) {
+    const program = this.programs.get(id);
+    if (!program || program.said.has(text)) return;
+    program.said.add(text);
+    program.notes.push(text);
+    this.app.changed();
   }
 
   /** What a board has printed. It stays when the board starts again, like in the Arduino editor. */
@@ -104,7 +115,7 @@ export class Controllers {
 
   private async start(id: string, controller: ControllerDef, code: Files) {
     const { app } = this;
-    const program: Program = { code, state: 'starting', notes: [] };
+    const program: Program = { code, state: 'starting', notes: [], said: new Set() };
     this.programs.set(id, program);
     const fail = (reason: string) => {
       if (this.programs.get(id) !== program) return;
@@ -134,8 +145,7 @@ export class Controllers {
           fail(crashText(data.reason));
           return;
         }
-        program.notes.push(data.note);
-        app.changed();
+        this.addNote(id, data.note);
       };
       worker.onerror = () => fail('The program could not start. Reload the page and try again.');
       worker.postMessage({ program: result.program, memory, controller } satisfies RunnerStart);

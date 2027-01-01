@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Item } from '../board/circuit';
 import { hole } from '../board/holes';
+import type { Turn } from '../board/turn';
 import type { PartDef, Props } from '../parts/types';
 import type { Flow, Simulation } from '../sim/simulate';
 import { Bench } from './bench';
@@ -13,6 +14,7 @@ import { Effects } from './effects';
 import { FlowView, type FlowPath } from './flow';
 import { Ghost, Hologram, type GhostState } from './ghost';
 import { GlowView, type Glow } from './glow';
+import { Hand, HELD_AT, HELD_SIZE, type Grip } from './hand';
 import { LegHandles } from './leg-handles';
 import { Animations, isStill } from './motion';
 import { PlacedParts, type DrawnPart } from './placed-parts';
@@ -26,6 +28,14 @@ const POST_REACH_PIXELS = 13;
 const POST_MIDDLE = 0.7;
 /** Longest step in one frame, so nothing jumps after a pause. */
 const MAX_FRAME_SECONDS = 0.05;
+/** Where the camera looks from. */
+const DIRECTIONS: Record<ViewName, THREE.Vector3> = {
+  home: V(-0.16, 1, 0.92),
+  fit: V(-0.16, 1, 0.92),
+  top: V(0, 1, 0.001),
+  front: V(0, 0.09, 1),
+  side: V(1, 0.12, 0),
+};
 const BOARD_SURFACE = new THREE.Plane(V(0, 1, 0), -H);
 
 export class SceneView {
@@ -45,8 +55,9 @@ export class SceneView {
   private animations = new Animations();
   private parts: PlacedParts;
   private handles = new LegHandles();
-  private ghost = new Ghost(this.scene);
-  private hologram = new Hologram(this.scene);
+  private hand: Hand;
+  private ghost: Ghost;
+  private hologram: Hologram;
   private flow = new FlowView();
   private glow = new GlowView();
   private ray = new THREE.Raycaster();
@@ -73,9 +84,14 @@ export class SceneView {
 
     this.bench.setNight(night, true);
     this.board = new BoardView(splitRails);
-    this.parts = new PlacedParts(scene, stage, this.animations);
-    scene.add(this.board.group, this.handles.group, this.flow.mesh, this.glow.group);
     this.rig = new CameraRig(stage, renderer.domElement);
+    this.hand = new Hand(this.rig);
+    const { board: held, rings } = this.hand;
+    this.parts = new PlacedParts(held, stage, this.animations);
+    this.ghost = new Ghost(held);
+    this.hologram = new Hologram(held);
+    held.add(this.board.group, this.handles.group, this.flow.mesh, this.glow.group);
+    scene.add(held, rings);
     this.effects = new Effects(renderer, stage, scene, this.rig.camera);
 
     this.resize();
@@ -159,7 +175,7 @@ export class SceneView {
     if (!strength || !(lens instanceof THREE.Mesh) || this.parts.isHidden(part.item.id))
       return null;
     // Where the part will rest, even while it is still dropping in.
-    const at = lens.getWorldPosition(V(0, 0, 0));
+    const at = this.hand.board.worldToLocal(lens.getWorldPosition(V(0, 0, 0)));
     at.y += 2 + this.parts.restingHeight(part) - part.group.position.y;
     return { at, color: color ?? `#${lens.material.color.getHexString()}`, strength };
   }
@@ -180,6 +196,28 @@ export class SceneView {
     const points = routeOf(def, group, spots, item.props, flow.from, flow.to);
     group.position.y = currentHeight;
     return { id: [flow.item, flow.from, flow.to].join(), amps: flow.amps, points };
+  }
+
+  /** Takes the whole board in the hand, turned like this. null puts it down. */
+  hold(turn: Turn | null, axes: Turn) {
+    this.hand.hold(turn, axes);
+    this.wakeWithShadows();
+  }
+  get isHeld() {
+    return this.hand.isHolding;
+  }
+  /** What the mouse can turn the held board by. */
+  gripAt(mouse: MousePosition): Grip | null {
+    this.aim(mouse);
+    return this.hand.gripAt(this.ray);
+  }
+  /** How the board lies after the mouse pulled the grip this many pixels. */
+  pullBoard(grip: Grip, x: number, y: number): Turn {
+    return this.hand.pull(grip, x, y);
+  }
+  lightRing(grip: Grip | null) {
+    this.hand.lightUp(grip);
+    this.wake();
   }
 
   setHover(id: string | null) {
@@ -262,7 +300,7 @@ export class SceneView {
     const point = this.parts.locate(loc)!;
     if (!hole(loc)) point.y += POST_MIDDLE;
     this.rig.camera.updateMatrixWorld();
-    return this.rig.toScreen(point);
+    return this.rig.toScreen(this.hand.board.localToWorld(point));
   }
   /** The place on the screen just above a part. */
   topOf(id: string) {
@@ -299,8 +337,13 @@ export class SceneView {
     return { middle: (bounds.min.x + bounds.max.x) / 2, width: bounds.max.x - bounds.min.x };
   }
   private homeShot(): Shot {
+    if (this.isHeld) return this.heldShot('home');
     const { middle, width } = this.extent();
-    return this.rig.frame(V(-0.16, 1, 0.92), V(middle, 1, 0.6), width + 6, 31);
+    return this.rig.frame(DIRECTIONS.home, V(middle, 1, 0.6), width + 6, 31);
+  }
+  private heldShot(name: ViewName): Shot {
+    const { width, height } = HELD_SIZE;
+    return this.rig.frame(DIRECTIONS[name], HELD_AT.clone(), width, height);
   }
   private closeUp({ group }: DrawnPart): Shot {
     const bounds = boundsOf(group);
@@ -308,11 +351,12 @@ export class SceneView {
     return this.rig.frame(V(-0.3, 0.75, 1), bounds.getCenter(V(0, 0, 0)), size, size * 0.8);
   }
   private shotOf(name: ViewName): Shot {
+    if (this.isHeld) return this.heldShot(name);
     const selected = this.parts.drawn.get(this.selectedId ?? '');
     if (name === 'fit' && selected) return this.closeUp(selected);
-    if (name === 'top') return this.rig.frame(V(0, 1, 0.001), V(0, 0, 0), 68, 24);
-    if (name === 'front') return this.rig.frame(V(0, 0.09, 1), V(0, 4, 0), 68, 14);
-    if (name === 'side') return this.rig.frame(V(1, 0.12, 0), V(0, 4, 0), 28, 16);
+    if (name === 'top') return this.rig.frame(DIRECTIONS.top, V(0, 0, 0), 68, 24);
+    if (name === 'front') return this.rig.frame(DIRECTIONS.front, V(0, 4, 0), 68, 14);
+    if (name === 'side') return this.rig.frame(DIRECTIONS.side, V(0, 4, 0), 28, 16);
     return this.homeShot();
   }
   view(name: ViewName) {
@@ -387,7 +431,12 @@ export class SceneView {
   }
 
   /** A picture of the circuit as it is now, always from the same angle. */
-  picture(size: { width: number; height: number }, type = 'image/jpeg'): string {
+  picture(size: { width: number; height: number }, type?: string): string {
+    let picture = '';
+    this.hand.whileLying(() => (picture = this.takePicture(size, type)));
+    return picture;
+  }
+  private takePicture(size: { width: number; height: number }, type = 'image/jpeg'): string {
     const { renderer, scene } = this;
     const { camera } = this.rig;
     const source = renderer.domElement;
@@ -438,17 +487,19 @@ export class SceneView {
       this.board.update(seconds, isStill()),
       this.board.isReady && this.animations.update(seconds),
       this.ghost.update(seconds),
+      this.hand.update(seconds),
     ];
+    const eye = this.hand.board.worldToLocal(this.rig.camera.position.clone());
     const moving = [
       this.hologram.update(seconds),
       this.rig.update(seconds),
-      !isStill() && this.flow.update(seconds, this.rig.camera.position),
+      !isStill() && this.flow.update(seconds, eye),
     ];
     if (this.isOpening && this.board.isReady && !this.animations.isPlaying) {
       this.isOpening = false;
       this.hideCurrent(false);
     }
-    this.glow.look(this.rig.camera.position);
+    this.glow.look(eye);
 
     if (changing.includes(true)) this.wakeWithShadows(0.2);
     if (moving.includes(true)) this.wake(0.2);

@@ -1,7 +1,7 @@
 // Ready-made circuits to open and play with.
 import { BLACK_WIRE, RED_WIRE } from '../parts/wire-colors';
 import type { Item } from './circuit';
-import { BLINK, BREATHE, BUTTON, KNOB, NIGHT_LIGHT, RAINBOW, TALK } from './sketches';
+import { BLINK, BREATHE, BUTTON, KNOB, NIGHT_LIGHT, RAINBOW, TALK, TILT } from './sketches';
 
 export interface Example {
   name: string;
@@ -338,5 +338,19 @@ export const EXAMPLES: Example[] = [
     about: 'Type on or off in the Serial Monitor, and the LED does what you say.',
     items: [xiao, ...pinLed('a10', 20, 'j11')],
     code: { xiao: TALK },
+  },
+  {
+    name: 'Tilt sensor',
+    about: 'Pick up the board and tilt it. The code reads the blue sensor and lights the LED.',
+    items: [
+      xiao,
+      item('sensor', 'mpu6050', holes('e', 22, 29), { celsius: 25 }),
+      item('sensor-red', 'jumper-wires', ['j12', 'a22'], RED),
+      item('sensor-black', 'jumper-wires', ['i11', 'a23'], BLACK),
+      item('sensor-clock', 'jumper-wires', ['a15', 'b24'], BLUE),
+      item('sensor-data', 'jumper-wires', ['a14', 'b25'], GREEN),
+      ...pinLed('a10', 33, 'j11'),
+    ],
+    code: { xiao: TILT },
   },
 ];

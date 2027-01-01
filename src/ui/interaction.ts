@@ -10,6 +10,7 @@ import { $, el, hideToast, toast } from './dom';
 import { Highlight } from './highlight';
 import { Tip } from './tip';
 import { CarryTool } from './tools/carry';
+import { HoldTool } from './tools/hold';
 import { MoveTool } from './tools/move';
 import { CLICK_DISTANCE, type Target, type Tool, type ToolContext } from './tools/tool';
 import { wireParts, WireTool } from './tools/wire';
@@ -109,6 +110,12 @@ export class Interaction {
     else this.startWire();
   }
 
+  /** Picks up the whole board, to turn it. */
+  holdBoard() {
+    this.app.sound.play('pick');
+    this.setTool(new HoldTool(this.context));
+  }
+
   cancel() {
     this.setTool(null);
   }
@@ -120,7 +127,10 @@ export class Interaction {
 
   private setTool(tool: Tool | null) {
     const { app } = this;
+    const wasHeld = this.tool instanceof HoldTool;
+    const isHeld = tool instanceof HoldTool;
     this.tool = tool;
+    if (wasHeld && !isHeld) app.hold(null);
     app.scene.setGhost(null);
     app.scene.setHover(null);
     app.scene.orbit.enabled = true;
@@ -130,6 +140,7 @@ export class Interaction {
     this.tip.hide();
     this.highlight.joined(null);
     app.changed();
+    if (wasHeld !== isHeld) app.scene.view('home');
   }
 
   private redraw() {
@@ -167,7 +178,10 @@ export class Interaction {
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (event.button !== 0) return;
     this.down = event;
-    if (this.tool) return;
+    if (this.tool) {
+      this.tool.press?.(event);
+      return;
+    }
 
     const { app } = this;
     const start = app.scene.pickSurface(event);

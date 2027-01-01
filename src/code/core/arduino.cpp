@@ -16,6 +16,7 @@ FROM_APP("hear") int appHear(bool isTaken);
 FROM_APP("wait") void appWait(double micros);
 FROM_APP("micros") double appMicros();
 FROM_APP("random") uint32_t appRandom();
+FROM_APP("notSimulated") void appNotSimulated(const char *name, size_t length);
 }
 
 extern "C" {
@@ -78,6 +79,13 @@ void delayMicroseconds(uint32_t us) { appWait(us); }
 unsigned long millis() { return (unsigned long)(uint64_t)(appMicros() / 1000.0); }
 unsigned long micros() { return (unsigned long)(uint64_t)appMicros(); }
 void yield() { appWait(0); }
+
+void notSimulated(const char *name) { appNotSimulated(name, strlen(name)); }
+volatile uint32_t *pinRegister(uint8_t) {
+  static volatile uint32_t nothing;
+  notSimulated("Switching pins through the chip’s registers");
+  return &nothing;
+}
 }
 
 long map(long value, long fromLow, long fromHigh, long toLow, long toHigh) {

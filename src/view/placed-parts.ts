@@ -30,7 +30,7 @@ export class PlacedParts {
   private isFirstTime = true;
 
   constructor(
-    private scene: THREE.Scene,
+    private board: THREE.Object3D,
     private stage: HTMLElement,
     private animations: Animations,
   ) {}
@@ -39,7 +39,7 @@ export class PlacedParts {
   restingHeight = ({ spots }: DrawnPart) => H + spots[0]!.y;
   isHidden = (id: string) => id === this.hiddenId;
 
-  /** World position of a hole or post, or null when it doesn't exist. */
+  /** Position on the board of a hole or post, or null when it doesn't exist. */
   locate(loc: string): THREE.Vector3 | null {
     const spot = locate(loc, this.items, partDef);
     return spot && new THREE.Vector3(spot.x, H + spot.y, spot.z);
@@ -89,7 +89,7 @@ export class PlacedParts {
     if (old) dispose(old.group);
     const group = buildPart(def, spots, rot, item.props);
     group.userData.itemId = item.id;
-    this.scene.add(group);
+    this.board.add(group);
     const part = { item, def, spots, group, key, tag: old?.tag ?? this.makeTag(def.name) };
     this.drawn.set(item.id, part);
     return part;

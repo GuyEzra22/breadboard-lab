@@ -21,6 +21,9 @@ _Avoid_: power bus, power line
 **Split rails**:
 A board whose rails have a gap halfway, so each rail is two strips.
 
+**Held board**:
+The whole breadboard picked up, so that it can be turned. Only offered when a part on it feels motion.
+
 **Net**:
 All the strips joined into one piece of metal by wires and by parts that join their own legs.
 _Avoid_: trace, group
@@ -112,6 +115,14 @@ _Avoid_: flash, deploy, run
 **Program**:
 An uploaded sketch that is running. It starts with the power and stops with it.
 _Avoid_: process, firmware
+
+**Library**:
+Code from others that a sketch can include, like the one that knows how to read the motion sensor.
+_Avoid_: package, dependency, module
+
+**Message**:
+Bytes that a program sends to one chip over shared wires, together with the chip's answer.
+_Avoid_: transaction, packet
 
 **Dimmed pin**:
 A pin that the program switches on and off very fast, so that an LED looks less bright.

@@ -2,6 +2,7 @@
 import { complete, signatures, type Completion, type Place } from '../../code/analyze';
 import { arduinoDoc } from '../../code/arduino-docs';
 import { ARDUINO_HEADER } from '../../code/clang';
+import { LIBRARY_HEADERS } from '../../code/library-files';
 import { blankOut, fileNames, MAIN_FILE, type Files } from '../../code/sketch';
 import { symbolsOf, type CodeSymbol } from '../../code/symbols';
 import type { ControllerDef } from '../../parts/types';
@@ -38,6 +39,7 @@ const SNIPPETS: [name: string, about: string, text: string][] = [
 ];
 const LIBRARIES = [
   'Arduino.h',
+  ...LIBRARY_HEADERS,
   'algorithm',
   'array',
   'cmath',

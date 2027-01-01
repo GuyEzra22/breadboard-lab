@@ -43,7 +43,7 @@ export function updateLayout(scene: SceneView, chosenCodeWidth: number) {
 
   scene.setInsets({
     top: coveredTop(),
-    bottom: $('tray').offsetHeight,
+    bottom: $('tray').offsetHeight + (scene.isHeld ? $('turner').offsetHeight + 62 : 0),
     left: isNarrow() ? 50 : 120,
     right: coveredRight(),
   });

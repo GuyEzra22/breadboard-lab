@@ -3,6 +3,7 @@ import type { FindPart, Item } from '../board/circuit';
 import { metalOf } from '../board/connect';
 import { stripOf } from '../board/holes';
 import { holeUnder, locate, postLoc } from '../board/locate';
+import { axesOf, combine, FLAT, inverse, type Turn } from '../board/turn';
 import type { PartDef } from '../parts/types';
 import { stateAt } from './average';
 import type { Answers, Memory, Model, PartInput, PinStates, Reading, Warning } from './model';
@@ -23,6 +24,9 @@ const LONGEST_STEP = 0.004;
 const SETTLED_SPEED = 5e-4;
 /** With less current than this, in amps, a capacitor has settled too. Small ones never get slow. */
 const SETTLED_AMPS = 1e-8;
+
+/** In the board's numbers y points up, and for a part that feels motion it's Z. */
+const UPRIGHT = inverse([-0.5, 0.5, 0.5, 0.5]);
 
 /** Chips that switch each other settle in a few rounds. After this many, they never will. */
 const MAX_CHIP_ROUNDS = 40;
@@ -64,6 +68,8 @@ export interface Simulation {
 export interface Conditions {
   split?: boolean;
   pressed?: ReadonlySet<string>;
+  /** How the board is held. */
+  turn?: Turn;
   /** The circuit a moment ago. Without it, all capacitors and chips start empty. */
   before?: Moment;
   /** What running code does with the legs of its board, by item. */
@@ -75,7 +81,7 @@ export interface Conditions {
 }
 
 /** A placed part together with its model. */
-interface SimPart {
+export interface SimPart {
   item: Item;
   def: PartDef;
   model: Model;
@@ -88,15 +94,14 @@ export function simulate(
   {
     split = false,
     pressed = new Set(),
+    turn,
     pins,
     phase = 0,
     seconds = Infinity,
     before,
   }: Conditions = {},
 ): Simulation {
-  const placed = items.flatMap(
-    item => simPart(item, find, pressed.has(item.id), phase, pins?.get(item.id)) ?? [],
-  );
+  const placed = simParts(items, find, { pressed, turn, phase, pins });
   const nodeOf = nodeFinder(placed, items, find, split);
   const { moment, isChanging } = passTime(placed, nodeOf, seconds, before);
   const { solution } = moment;
@@ -183,7 +188,7 @@ function nextMoment(
   seconds: number,
   before?: Moment,
 ): Moment {
-  let memories: Moment['memories'] = before?.memories ?? new Map<string, Memory>();
+  let memories = laterMemories(parts, seconds, before?.memories ?? new Map<string, Memory>());
   for (let round = 0; ; round++) {
     const reminded = remind(parts, memories);
     const solution = solve(elementsOf(reminded), nodeOf, seconds, before?.solution);
@@ -202,14 +207,26 @@ function nextMoment(
   }
 }
 
+/** What the parts know once this time has passed, before any of them has looked at the circuit. */
+function laterMemories(
+  parts: SimPart[],
+  seconds: number,
+  memories: Moment['memories'],
+): Moment['memories'] {
+  const later = remind(parts, memories).flatMap(({ item, model, input }) =>
+    model.later ? [[item.id, model.later(input, seconds)] as const] : [],
+  );
+  return later.length ? new Map([...memories, ...later]) : memories;
+}
+
 const isSame = (a: Memory, b: Memory = {}) => JSON.stringify(a) === JSON.stringify(b);
 
-const voltsIn =
+export const voltsIn =
   ({ ok, volts }: Solution, nodeOf: (end: string) => string) =>
   (loc: string) =>
     ok ? (volts.get(nodeOf(loc)) ?? null) : null;
 
-const remind = (parts: SimPart[], memories: Moment['memories']): SimPart[] =>
+export const remind = (parts: SimPart[], memories: Moment['memories']): SimPart[] =>
   parts.map(part => ({
     ...part,
     input: { ...part.input, memory: memories.get(part.item.id) ?? {} },
@@ -226,10 +243,25 @@ const elementsOf = (parts: SimPart[]) =>
     }),
   );
 
+export const simParts = (
+  items: Item[],
+  find: FindPart,
+  {
+    pressed,
+    turn = FLAT,
+    phase = 0,
+    pins,
+  }: Pick<Conditions, 'pressed' | 'turn' | 'phase' | 'pins'>,
+) =>
+  items.flatMap(
+    item => simPart(item, find, !!pressed?.has(item.id), turn, phase, pins?.get(item.id)) ?? [],
+  );
+
 function simPart(
   item: Item,
   find: FindPart,
   pressed: boolean,
+  turn: Turn,
   phase: number,
   signals: PinStates = {},
 ): SimPart | null {
@@ -246,6 +278,7 @@ function simPart(
     props: { ...def.props, ...item.props },
     options: def.sim!,
     pressed,
+    turn: combine(UPRIGHT, combine(turn, axesOf(item, def.axes))),
     memory: {},
     pins,
     signals,
@@ -254,7 +287,7 @@ function simPart(
 }
 
 /** Says which piece of metal the end of a leg, a hole or a post belongs to. */
-function nodeFinder(parts: SimPart[], items: Item[], find: FindPart, split: boolean) {
+export function nodeFinder(parts: SimPart[], items: Item[], find: FindPart, split: boolean) {
   const locOfEnd = new Map<string, string>();
   for (const { item, def, input } of parts)
     def.pins.forEach((pin, i) => locOfEnd.set(input.leg(pin.id), item.holes[i]!));

@@ -304,6 +304,15 @@ extern HWCDC Serial;
 void setup();
 void loop();
 
+// Some libraries switch pins through the chip's own registers. That isn't simulated, and the app says so.
+extern "C" volatile uint32_t *pinRegister(uint8_t pin);
+#define digitalPinToPort(pin) (pin)
+#define digitalPinToBitMask(pin) (1UL << ((pin) & 31))
+#define portOutputRegister(pin) pinRegister(pin)
+#define portInputRegister(pin) pinRegister(pin)
+// Says once that the program uses something that does nothing here.
+extern "C" void notSimulated(const char *name);
+
 // These work on the real board. The app says so, instead of acting as if they did something here.
 #define NOT_YET(name) \
   __attribute__((unavailable(name " works on the real board, but this app can't simulate it yet")))

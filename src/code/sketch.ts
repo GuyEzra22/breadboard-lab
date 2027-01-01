@@ -70,13 +70,12 @@ function readFiles(raw: unknown): Files | null {
 }
 
 /** The board's own header, with the names of its pins. */
-export function pinsHeader({ gpio, led, pinNames, defines }: ControllerDef): string {
+export function pinsHeader({ gpio, led, pinNames }: ControllerDef): string {
   const constant = ([name, number]: [string, number]) =>
     `static const uint8_t ${name} = ${number};`;
   return [
     '#pragma once',
     '#include <stdint.h>',
-    ...defines.map(define => `#define ${define.replace('=', ' ')}`),
     constant(['LED_BUILTIN', led.gpio]),
     '#define BUILTIN_LED LED_BUILTIN',
     '#define LED_BUILTIN LED_BUILTIN',
@@ -86,6 +85,10 @@ export function pinsHeader({ gpio, led, pinNames, defines }: ControllerDef): str
 
 /** The sketch as the compiler gets it. */
 export const SKETCH_CPP = 'sketch.ino.cpp';
+
+const INCLUDE = /^[ \t]*#[ \t]*include[ \t]*[<"]([\w./-]+)[>"]/gm;
+/** The names of the files that this code asks for. */
+export const includesOf = (code: string) => [...code.matchAll(INCLUDE)].map(match => match[1]!);
 
 /** What the compiler has to read, by name. */
 export function sourceFiles(files: Files): Files {

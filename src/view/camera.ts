@@ -33,7 +33,7 @@ const MAX_DISTANCE = 190;
 const MARGIN = 1.06;
 /** Never look from under the table or lose the board. */
 const TARGET_MIN = V(-75, 0, -30);
-const TARGET_MAX = V(75, 12, 30);
+const TARGET_MAX = V(75, 42, 30);
 
 export class CameraRig {
   readonly camera = new THREE.PerspectiveCamera(32, 1, 1, 700);

@@ -15,7 +15,7 @@ const GREEN = '#37e39a';
 export class Ghost {
   private current: { group: THREE.Group; key: string; goal: THREE.Vector3 } | null = null;
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private board: THREE.Object3D) {}
 
   get group() {
     return this.current?.group;
@@ -37,7 +37,7 @@ export class Ghost {
     if (state === 'bad') tint(group, 0.55, RED);
     else tint(group, 0.92);
     group.position.copy(lastPosition && def.legs !== 'wire' ? lastPosition : goal);
-    this.scene.add(group);
+    this.board.add(group);
     this.current = { group, key, goal };
   }
   hide() {
@@ -66,14 +66,14 @@ export class Hologram {
   private restingHeight = 0;
   private age = 0;
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private board: THREE.Object3D) {}
 
   show(def: PartDef, points: BuildPoint[], props: Props) {
     this.hide();
     this.group = buildPart(def, points, 0, props);
     this.restingHeight = this.group.position.y;
     tint(this.group, 0.3, GREEN);
-    this.scene.add(this.group);
+    this.board.add(this.group);
   }
   hide() {
     if (this.group) dispose(this.group);

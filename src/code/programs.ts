@@ -2,6 +2,7 @@
 // own time, also when many come within one frame.
 import type { ControllerDef } from '../parts/types';
 import type { PinState, PinStates } from '../sim/model';
+import type { Delivery, WireMessage } from '../sim/bus';
 import { Link, type PinChange } from './link';
 
 /** The most time one frame may spend on the circuit, in milliseconds. After that, the bench runs slower. */
@@ -29,9 +30,12 @@ export interface Bench {
     volts(id: string, leg: string): number | null;
   }[];
   isChanging: boolean;
+  /** Brings a message to the chips that are wired to a board. */
+  deliver(id: string, message: WireMessage): Delivery;
 }
 
 interface Program {
+  id: string;
   controller: ControllerDef;
   link: Link;
   stop(): void;
@@ -49,8 +53,12 @@ interface Program {
 export class Programs {
   private running = new Map<string, Program>();
   private now = 0;
+  /** The circuit as it is now. */
+  private bench?: Bench;
   /** Gets what a program prints. */
   onText: (id: string, bytes: Uint8Array) => void = () => undefined;
+  /** Gets why no chip answers a program. */
+  onNote: (id: string, text: string) => void = () => undefined;
 
   constructor(private clock = () => performance.now()) {}
 
@@ -60,6 +68,7 @@ export class Programs {
     const link = new Link();
     link.passed(this.now);
     this.running.set(id, {
+      id,
       controller,
       link,
       stop: launch(link),
@@ -119,7 +128,10 @@ export class Programs {
         link.passed(this.now);
         link.allowUntil(this.now + lead);
       }
-      for (const { link } of asking) link.answer();
+      for (const program of asking) {
+        this.deliver(program);
+        program.link.answer();
+      }
       if (this.now >= target || isLate()) break;
       answered = programs.filter(one => asking.includes(one) || answered.includes(one));
       const lookUntil = Math.min(this.clock() + LONGEST_LOOK_MS, started + MAX_WORK_MS);
@@ -145,6 +157,7 @@ export class Programs {
       this.now = next;
     }
     if (!bench) return;
+    this.bench = bench;
     // Another program can change a pin at any time.
     const isChanging = bench.isChanging || this.running.size > 1;
     for (const [id, { controller, link, applied }] of this.running) {
@@ -154,6 +167,16 @@ export class Programs {
       }));
       link.publish({ phases, isChanging, applied });
     }
+  }
+
+  private deliver({ id, controller, link }: Program) {
+    const message = link.takeMessage();
+    if (!message) return;
+    const { sda, scl } = message;
+    const legs = { sda: legOf(controller, sda)!, scl: legOf(controller, scl)! };
+    const { answer, note } = this.bench!.deliver(id, { ...message, ...legs });
+    link.reply(answer);
+    if (note) this.onNote(id, note);
   }
 
   /** Waits a very short time for a program that just got an answer. */
@@ -187,12 +210,15 @@ export class Programs {
   }
 }
 
+const legOf = ({ gpio }: ControllerDef, pin: number) =>
+  Object.keys(gpio).find(leg => gpio[leg] === pin);
+
 function applyChanges(program: Program, now: number) {
   const { controller, changes } = program;
   while (changes.length && changes[0]!.micros <= now) {
     const { gpio, state } = changes.shift()!;
     program.applied++;
-    const leg = Object.keys(controller.gpio).find(id => controller.gpio[id] === gpio);
+    const leg = legOf(controller, gpio);
     if (leg) program.pins = { ...program.pins, [leg]: state };
     if (gpio === controller.led.gpio)
       program.pins = { ...program.pins, LED: ledState(controller, state) };

@@ -50,7 +50,7 @@ const MOST_KEPT = 4;
 async function compiledPreamble({ files, args, preamble }: ClangJob) {
   const key = JSON.stringify([preamble, files.core]);
   if (kept.has(key)) return kept.get(key);
-  const options = args.filter(arg => /^-(std|O|I|f(no-exceptions|unsigned-char))/.test(arg));
+  const options = args.filter(arg => /^-(std|O|I|D|f(no-exceptions|unsigned-char))/.test(arg));
   const build = ['-x', 'c++-header', PREAMBLE, '-Xclang', '-fno-pch-timestamp'];
   const { made } = await clang(
     [...options, ...build],
@@ -67,7 +67,9 @@ async function run(job: ClangJob): Promise<ClangResult> {
   const compiled = preamble === undefined ? undefined : await compiledPreamble(job);
   if (!compiled) return clang(args, files, output);
   const use = ['-include-pch', COMPILED_PREAMBLE, '-Xclang', '-fno-validate-pch'];
-  return clang([...use, ...args], { ...files, [COMPILED_PREAMBLE]: compiled }, output);
+  // Sometimes it also looks at the text again.
+  const withPreamble = { ...files, [PREAMBLE]: preamble!, [COMPILED_PREAMBLE]: compiled };
+  return clang([...use, ...args], withPreamble, output);
 }
 
 // One at a time.

@@ -316,6 +316,71 @@ button.plain {
   font-size: 14px;
   padding: 0 11px;
 }
+/* Turning the whole board */
+#turner {
+  position: fixed;
+  left: calc((100% - var(--right)) / 2);
+  bottom: calc(var(--tray) + 62px);
+  transform: translateX(-50%);
+}
+#turner .held {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 18px;
+  width: 420px;
+  padding: 12px 16px 14px;
+  border-radius: 12px;
+  background: var(--abs);
+  box-shadow: 0 8px 24px #04151d80;
+}
+#turner .row {
+  grid-area: 1 / 2 / 4 / 3;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 10px;
+}
+#turner .held button {
+  min-height: 38px;
+  font-size: 15px;
+}
+#turner label {
+  display: grid;
+  grid-template-columns: 14px 1fr 44px;
+  align-items: center;
+  gap: 10px;
+  font: 600 15px/1 var(--label);
+}
+#turner input {
+  height: 22px;
+  margin: 0;
+  accent-color: var(--axis);
+}
+#turner b {
+  color: var(--axis);
+}
+#turner output {
+  text-align: end;
+}
+/* A darker shade of each ring, to stay readable on the light card. */
+.axis-X {
+  --axis: #d9382b;
+}
+.axis-Y {
+  --axis: #11894d;
+}
+.axis-Z {
+  --axis: #1f78c4;
+}
+[data-night] .axis-X {
+  --axis: #ff6a5e;
+}
+[data-night] .axis-Y {
+  --axis: #4fdc8a;
+}
+[data-night] .axis-Z {
+  --axis: #5cb6ff;
+}
 #hint {
   position: fixed;
   left: 136px;
@@ -1092,7 +1157,8 @@ kbd {
 #tools,
 #views,
 #hint,
-#invite {
+#invite,
+#turner {
   transition:
     opacity 0.5s,
     right 0.3s,
@@ -1101,11 +1167,11 @@ kbd {
 .opening #tray {
   transform: translateY(105%);
 }
-.opening :is(#bar, #tools, #views, #hint, #invite, #alerts) {
+.opening :is(#bar, #tools, #views, #hint, #invite, #alerts, #turner) {
   opacity: 0;
   pointer-events: none;
 }
-.opening :is(#bar, #tools, #views, #invite) * {
+.opening :is(#bar, #tools, #views, #invite, #turner) * {
   pointer-events: none;
 }
 
