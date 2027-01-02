@@ -18,9 +18,9 @@ export default {
   keywords: 'tft lcd display spi 2.0 inch 240x320 gmt020-02 picture',
   legs: 'rigid',
   pins: [
-    pin(0, 'CS', 'The screen only listens while this is LOW. Goes to any pin, like D1.'),
-    pin(1, 'DC', 'Says if the bytes are a command or a picture. Goes to any pin, like D2.'),
-    pin(2, 'RST', 'Starts the screen again. Goes to any pin, like D3.'),
+    pin(0, 'CS', 'The screen only listens while this is LOW. Goes to a free pin, like D1.'),
+    pin(1, 'DC', 'Says if the bytes are a command or a picture. Goes to a free pin, like D2.'),
+    pin(2, 'RST', 'Starts the screen again. Goes to a free pin, like D3.'),
     pin(3, 'SDA', 'The data: the whole picture goes over this one wire. Goes to D10 on the XIAO.'),
     pin(4, 'SCL', 'The clock. It tells the screen when to look at SDA. Goes to D8 on the XIAO.'),
     pin(5, 'VCC', 'Power for the screen. Goes to 3.3V.', '+'),
@@ -33,7 +33,7 @@ export default {
     direction:
       'Yes. With the legs at the front, CS is on the left and GND on the right. Swapping VCC and GND can break it.',
     howTo:
-      'Connect VCC to 3V3, GND to GND, SCL to D8 and SDA to D10. CS, DC and RST can go to any pins, as long as your code uses the same ones. SDA and SCL are also names of I2C pins, but here they belong to SPI. Your code needs the library Adafruit_ST7789. Open the example “Hello screen” to see it work.',
+      'Connect VCC to 3V3, GND to GND, SCL to D8 and SDA to D10. CS, DC and RST can go to other pins, as long as your code uses the same ones. Leave D9 empty, because SPI takes it too. SDA and SCL are also names of I2C pins, but here they belong to SPI. Your code needs the library Adafruit_ST7789. Open the example “Hello screen” to see it work.',
     check:
       'The same screen is sold with other glass. If the colors look like a photo negative, add screen.invertDisplay(false) after screen.init. If the picture is upside down, use screen.setRotation(2). The maker says VCC can be 3V to 5V, but 3.3V is the safe choice. Its light is always on and takes about 60 mA.',
   },

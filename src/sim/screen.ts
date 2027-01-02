@@ -82,7 +82,7 @@ export class Screen implements Picture {
   /** Gives the name of something that isn't simulated, if the code uses it. */
   receive(bytes: Uint8Array, isData: boolean): string | undefined {
     this.version++;
-    if (!isData) return this.start(bytes.at(-1)!);
+    if (!isData) return Array.from(bytes, byte => this.start(byte)).find(Boolean);
     if (this.command === WRITE || this.command === WRITE_ON) this.write(bytes);
     else for (const byte of bytes) this.configure(byte);
   }

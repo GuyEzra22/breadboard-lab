@@ -68,6 +68,8 @@ const model: Model = {
     data: 'SDA',
     select: 'CS',
     others: ['DC'],
+    reset: 'RST',
+    listener: part => (part.memory.isHeld ? undefined : screenOf(part)),
     receive(part, bytes, isHigh) {
       const { name, memory } = part;
       const screen = screenOf(part);
@@ -92,7 +94,6 @@ const model: Model = {
     };
   },
   warnings(part, answers) {
-    const { name } = part;
     const volts = voltsAcross(part, answers, 'VCC', 'GND') ?? 0;
     const warnings: ModelWarning[] = [];
     if (volts > MAX_VOLTS)
@@ -118,13 +119,6 @@ const model: Model = {
         level: 'danger',
         title: `Too much voltage on ${tooHigh.join(' and ')} of the screen`,
         text: 'These legs are made for 3.3V. Only VCC can take 5V.',
-      });
-    if (screenOf(part) && voltsAcross(part, answers, 'RST', 'GND') === null && pictureOf(part))
-      warnings.push({
-        id: 'reset',
-        level: 'watch',
-        title: 'RST of the screen isn’t connected',
-        text: `It works here, but a real ${name} may stay dark. Connect RST to a pin of your board, and use that pin in your code.`,
       });
     return warnings;
   },

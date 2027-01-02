@@ -146,6 +146,7 @@ function currentWarnings(answers: Answers): ModelWarning[] {
 }
 
 const model: Model = {
+  spiNotYet: { clock: 'SRCLK', data: 'SER' },
   elements(part) {
     const { waiting, shown, OE } = part.memory;
     const pulls = INPUT_NAMES.flatMap((id): Element[] => [

@@ -57,5 +57,6 @@ export function start(items: Item[]) {
     frame,
     delay: (ms: number) => api.passTime(ms * 1000),
     reading: (id: string) => sim.readings.get(id)!,
+    warnings: () => sim.warnings.map(({ title }) => title),
   });
 }

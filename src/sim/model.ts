@@ -122,6 +122,10 @@ export interface SpiChip {
   select: string;
   /** Other legs that tell it what the bytes are for. */
   others: string[];
+  /** Starts it again while LOW. */
+  reset: string;
+  /** What takes in the bits. Undefined while it can't. Another one after a loss of power. */
+  listener(part: PartInput): object | undefined;
   /** Gives back what goes wrong, in simple words. */
   receive(part: PartInput, bytes: Uint8Array, isHigh: (leg: string) => boolean): string | undefined;
 }
@@ -134,6 +138,8 @@ export interface Model {
   later?(part: PartInput, seconds: number): Memory;
   i2c?: I2cChip;
   spi?: SpiChip;
+  /** The legs on which a real one hears SPI, when the app can't do that yet. */
+  spiNotYet?: { clock: string; data: string };
   reading(part: PartInput, answers: Answers): Reading;
   warnings?(part: PartInput, answers: Answers, reading: Reading): ModelWarning[];
   /** Where current runs through the part, for the moving dots: from one leg to another, and which element carries it. */

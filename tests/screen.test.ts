@@ -151,6 +151,50 @@ describe('the color screen', () => {
     send(Array.from({ length: 4000 }, () => 0));
     expect(api.micros() - before).toBeCloseTo(1001, -1);
   });
+  it('takes several commands in one go', () => {
+    const { api, command, send, fill, colorAt } = startScreen(items);
+    command(0x3a, [0x55]);
+    command(0x36, [0xc0]);
+    api.write(CS, 0);
+    api.write(DC, 0);
+    send([0x11, 0x21, 0x29]);
+    fill(0, 0, 5, 5, RED);
+    expect(colorAt(0, 0)).toBe('255,0,0');
+  });
+  it('forgets half a byte when it is reset', () => {
+    const on = [...without('screen-select'), wire('f24', 'f30')];
+    const { api, init, fill, colorAt } = startScreen(on, true);
+    for (const level of [1, 0, 1, 0, 1, 0]) api.write(SCK, level);
+    api.write(RST, 0);
+    api.passTime(1000);
+    api.write(RST, 1);
+    init();
+    fill(0, 0, 5, 5, RED);
+    expect(colorAt(0, 0)).toBe('255,0,0');
+  });
+  it('isn’t held up by a second one without power', () => {
+    const second: Item = {
+      ...items.find(({ id }) => id === 'screen')!,
+      id: 'aaa',
+      holes: [50, 51, 52, 53, 54, 55, 56].map(column => `j${column}`),
+    };
+    const shared = [0, 1, 2, 3, 4, 6].map(i => wire(`${'i'}${24 + i}`, `g${50 + i}`));
+    const free = without('screen-data').concat(wire('j13', 'f27'));
+    const { init, fill, colorAt, bench } = startScreen([second, ...free, ...shared]);
+    init();
+    fill(0, 0, 5, 5, RED);
+    expect(colorAt(0, 0)).toBe('255,0,0');
+    expect(bench.notes.join()).toMatch(/no power/);
+  });
+  it('doesn’t complain about RST when the program stops', () => {
+    const { bench, init } = startScreen(items);
+    init();
+    bench.delay(500);
+    bench.programs.stop('xiao');
+    for (let i = 0; i < 60; i++) bench.frame();
+    expect(bench.warnings()).toEqual([]);
+    expect(bench.reading('screen').picture).toBeDefined();
+  });
   it('doesn’t slow down the bench with its pulses', () => {
     const { bench, init, command } = startScreen(items);
     init();
@@ -189,6 +233,33 @@ describe('a screen that stays dark', () => {
   });
   it('is held in reset', () => {
     expect(noteFor([...without('screen-reset'), wire('h26', 'h30')])).toMatch(/RST is at LOW/);
+  });
+  it('has a loose RST, or a GND of its own', () => {
+    expect(noteFor(without('screen-reset'))).toMatch(
+      /RST of the .* isn’t connected.*may stay dark/,
+    );
+    const ownPower: Item[] = [
+      { id: 'battery', part: 'battery-9v', holes: ['a50', 'a52'], rot: 0, props: { volts: 4.5 } },
+      wire('b50', 'f29'),
+      wire('b52', 'f30'),
+    ];
+    const on = [...without('screen-red', 'screen-black'), ...ownPower];
+    expect(noteFor(on)).toMatch(/GND of the .* isn’t joined to the GND/);
+    expect(noteFor(items)).toBe('');
+  });
+  it('isn’t what the code sends to', () => {
+    const chip: Item = {
+      id: 'chip',
+      part: 'chip-74hc595',
+      holes: EXAMPLES.flatMap(one => one.items).find(({ part }) => part === 'chip-74hc595')!.holes,
+      rot: 0,
+      props: {},
+    };
+    const leg = (id: string) =>
+      chip.holes[partDef(chip.part)!.pins.findIndex(pin => pin.id === id)]!;
+    const next = (hole: string) => `${hole[0] === 'e' ? 'd' : 'g'}${hole.slice(1)}`;
+    const on = [items[0]!, chip, wire('j15', next(leg('SRCLK'))), wire('j13', next(leg('SER')))];
+    expect(noteFor(on)).toMatch(/can’t get SPI in this app yet/);
   });
   it('isn’t there', () => {
     expect(noteFor(items.slice(0, 1))).toMatch(/no part on the board can listen/);
