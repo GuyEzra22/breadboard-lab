@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "pgmspace.h"
 #include "pins_arduino.h"
 
 #define LOW 0x0
@@ -104,7 +105,8 @@ inline bool isWhitespace(int c) { return c == ' ' || c == '\t'; }
 
 // The real board keeps such texts in its flash memory. Here there is only one kind of memory.
 #define F(text) (text)
-#define PROGMEM
+// Libraries have functions for such texts.
+class __FlashStringHelper;
 
 // Text that can grow and change.
 class String {

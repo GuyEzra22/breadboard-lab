@@ -9,6 +9,16 @@ export interface PinChange {
   state?: PinState;
 }
 
+/** Bytes that the program sends out over a clock and a data pin (SPI), without waiting for an answer. */
+export interface Sending {
+  micros: number;
+  sck: number;
+  mosi: number;
+  bytes: Uint8Array;
+}
+/** What a program does to its pins. */
+export type Change = PinChange | Sending;
+
 /** What the bench knows about the pins, for a program that reads them. */
 export interface PinVolts {
   /** For each part of the round of a dimmed pin. When nothing is dimmed, there is only one. */
@@ -53,14 +63,18 @@ const MOST_PHASES = 32;
 const VOLTS = STARTS + MOST_PHASES; // For each part and each pin, in microvolts.
 const PINS = 64;
 const CHANGES = VOLTS + MOST_PHASES * PINS;
-const ROOM = 4096;
+/** A program that draws letters on a screen makes thousands of changes in one frame. */
+const ROOM = 32768;
 const INPUT = CHANGES + ROOM;
 const INPUT_ROOM = 1024;
 const SENT = INPUT + INPUT_ROOM; // 1 while a message waits for its answer. After it: what the message says.
 const MESSAGE_PARTS = 5;
 const ANSWER = SENT + 1 + MESSAGE_PARTS; // 1 when a chip has answered the last message.
-const CELLS = ANSWER + 1;
+const POSTED = ANSWER + 1; // How many bytes the program has sent over SPI, with one more for each time.
+const FETCHED = POSTED + 1; // How many of them the app has taken.
+const CELLS = FETCHED + 1;
 const TEXT_ROOM = 65536;
+const POST_ROOM = 262_144;
 /** The most bytes in one message, and in its answer. */
 export const MESSAGE_ROOM = 4096;
 
@@ -72,9 +86,11 @@ const ROUND = 1000;
 
 const STATES: (PinState | undefined)[] = [undefined, 'high', 'low', 'pullup', 'pulldown', 'input'];
 const DIMMED = 7;
+const SENDING = 6;
 const FULL = 4095;
+const MOST_BYTES = 4095;
 // One change in one number: the time, 6 bits for the pin, 3 bits for its state, and 12 bits for how much
-// of the time a dimmed pin is high.
+// of the time a dimmed pin is high. For a sending, they say how many bytes it has.
 const pack = ({ micros, gpio, state }: PinChange) => {
   const isDimmed = typeof state === 'number';
   const kind = isDimmed ? DIMMED : STATES.indexOf(state);
@@ -91,16 +107,25 @@ const unpack = (packed: bigint): PinChange => {
   };
 };
 
+const packSending = ({ micros, sck, bytes }: Sending) =>
+  (BigInt(micros) << 21n) | BigInt((sck << 15) | (SENDING << 12) | bytes.length);
+/** How many bytes a sending has, or 0 when it is another change. */
+const sendingLength = (packed: bigint) =>
+  (packed >> 12n) % 8n === BigInt(SENDING) ? Number(packed & 4095n) : 0;
+
 export class Link {
   private cells: BigInt64Array;
   private text: Uint8Array;
   /** The bytes of a message, and then those of its answer. */
   private message: Uint8Array;
+  /** For each sending: the number of its data pin, and then its bytes. */
+  private post: Uint8Array;
 
   constructor(readonly memory = newMemory()) {
     this.cells = new BigInt64Array(memory, 0, CELLS);
     this.text = new Uint8Array(memory, CELLS * 8, TEXT_ROOM);
     this.message = new Uint8Array(memory, CELLS * 8 + TEXT_ROOM, MESSAGE_ROOM);
+    this.post = new Uint8Array(memory, CELLS * 8 + TEXT_ROOM + MESSAGE_ROOM, POST_ROOM);
   }
 
   private get(cell: number) {
@@ -122,15 +147,31 @@ export class Link {
     this.set(FLOOR, micros);
   }
   /** The changes that came in since the last call. */
-  take(): PinChange[] {
+  take(): Change[] {
     const from = this.get(READ);
     const to = this.get(WRITTEN);
-    const changes = Array.from({ length: to - from }, (_, i) =>
-      unpack(Atomics.load(this.cells, CHANGES + ((from + i) % ROOM))),
-    );
+    const changes = Array.from({ length: to - from }, (_, i): Change => {
+      const packed = Atomics.load(this.cells, CHANGES + ((from + i) % ROOM));
+      const length = sendingLength(packed);
+      if (!length) return unpack(packed);
+      const { micros, gpio: sck } = unpack(packed);
+      const [mosi] = this.fetch(1);
+      return { micros, sck, mosi: mosi!, bytes: this.fetch(length) };
+    });
     this.set(READ, to);
     Atomics.notify(this.cells, READ);
+    Atomics.notify(this.cells, FETCHED);
     return changes;
+  }
+  private fetch(length: number): Uint8Array {
+    const fetched = this.get(FETCHED);
+    const start = fetched % POST_ROOM;
+    const bytes = new Uint8Array(length);
+    const end = this.post.subarray(start, start + length);
+    bytes.set(end);
+    bytes.set(this.post.subarray(0, length - end.length), end.length);
+    this.set(FETCHED, fetched + length);
+    return bytes;
   }
 
   get isAsking() {
@@ -255,7 +296,30 @@ export class Link {
   get limit() {
     return this.get(LIMIT);
   }
-  write(change: PinChange) {
+  /** Sends bytes out. The program doesn't wait for anyone to take them. */
+  sendOut({ micros, sck, mosi, bytes }: Sending) {
+    for (let from = 0; from < bytes.length; from += MOST_BYTES) {
+      const some = bytes.subarray(from, from + MOST_BYTES);
+      this.putInPost(Uint8Array.of(mosi), micros);
+      this.putInPost(some, micros);
+      this.write({ micros, sck, mosi, bytes: some });
+    }
+  }
+  private putInPost(bytes: Uint8Array, micros: number) {
+    const posted = this.get(POSTED);
+    for (;;) {
+      const fetched = this.get(FETCHED);
+      if (posted + bytes.length - fetched <= POST_ROOM) break;
+      this.set(HORIZON, micros);
+      Atomics.wait(this.cells, FETCHED, BigInt(fetched));
+    }
+    const start = posted % POST_ROOM;
+    const fitting = bytes.subarray(0, POST_ROOM - start);
+    this.post.set(fitting, start);
+    this.post.set(bytes.subarray(fitting.length), 0);
+    this.set(POSTED, posted + bytes.length);
+  }
+  write(change: Change) {
     const written = this.get(WRITTEN);
     for (;;) {
       const read = this.get(READ);
@@ -263,7 +327,11 @@ export class Link {
       this.set(HORIZON, change.micros);
       Atomics.wait(this.cells, READ, BigInt(read));
     }
-    Atomics.store(this.cells, CHANGES + (written % ROOM), pack(change));
+    Atomics.store(
+      this.cells,
+      CHANGES + (written % ROOM),
+      'bytes' in change ? packSending(change) : pack(change),
+    );
     this.set(WRITTEN, written + 1);
   }
   /** Stops the program here until the bench's clock gets to this time. */
@@ -278,7 +346,7 @@ export class Link {
 }
 
 function newMemory() {
-  const memory = new SharedArrayBuffer(CELLS * 8 + TEXT_ROOM + MESSAGE_ROOM);
+  const memory = new SharedArrayBuffer(CELLS * 8 + TEXT_ROOM + MESSAGE_ROOM + POST_ROOM);
   const cells = new BigInt64Array(memory, 0, CELLS);
   // Nothing is known about the pins yet, so the first read has to ask.
   cells[APPLIED] = -1n;

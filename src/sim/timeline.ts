@@ -2,8 +2,9 @@
 import type { FindPart, Item } from '../board/circuit';
 import { Average, phasesOf } from './average';
 import { deliver, type Delivery, type WireMessage } from './bus';
-import type { Warning } from './model';
+import type { PinStates, Warning } from './model';
 import { dangerFirst, simulate, type Conditions, type Moment, type Simulation } from './simulate';
+import { SpiBus, type Signal } from './spi';
 
 /** How far a change moves time ahead, in seconds. Too short to notice. */
 const MOMENT = 0.004;
@@ -38,6 +39,8 @@ export class Timeline {
   private items: Item[] = [];
   private conditions: Conditions = {};
   private problems = new Map<string, Problem>();
+  /** By the board that sends. They only fit the circuit that they were made for. */
+  private buses = { items: this.items, split: false, byBoard: new Map<string, SpiBus>() };
 
   constructor(private find: FindPart) {}
 
@@ -83,6 +86,25 @@ export class Timeline {
     if (memory && before)
       this.before = { ...before, memories: new Map([...before.memories, memory]) };
     return delivery;
+  }
+
+  /** Brings what code does with a pin, or sends over SPI, to the chips. Gives back what goes wrong. */
+  hear(from: string, signal: Signal, pins: PinStates): string | undefined {
+    return this.busOf(from).hear(signal, pins, this.before);
+  }
+  /** True when only such chips notice a change of this leg. */
+  isQuiet(from: string, leg: string): boolean {
+    return this.busOf(from).isQuiet(leg);
+  }
+  private busOf(board: string): SpiBus {
+    const { items, find, conditions } = this;
+    const { split = false } = conditions;
+    if (items !== this.buses.items || split !== this.buses.split)
+      this.buses = { items, split, byBoard: new Map() };
+    const { byBoard } = this.buses;
+    const bus = byBoard.get(board) ?? new SpiBus(items, find, split, board);
+    byBoard.set(board, bus);
+    return bus;
   }
 
   private count(warnings: Warning[], items: Item[], conditions: Conditions, seconds: number) {

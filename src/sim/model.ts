@@ -34,8 +34,13 @@ export type PinState = SteadyState | number;
 /** By leg. The light on the board is under LED. */
 export type PinStates = Readonly<Record<string, PinState | undefined>>;
 
-/** What a chip keeps from one moment to the next. */
-export type Memory = Readonly<Record<string, string | boolean | number | readonly number[]>>;
+/**
+ * What a chip keeps from one moment to the next. Something big, like a picture, may change in place. Then
+ * its toJSON gives something short that is different after each change.
+ */
+export type Memory = Readonly<
+  Record<string, string | boolean | number | readonly number[] | { toJSON(): number }>
+>;
 
 /** What the solver found, as seen by one part. */
 export interface Answers {
@@ -45,6 +50,14 @@ export interface Answers {
   state(element: string): RegulatorState | undefined;
   /** The voltages once every capacitor has had all the time it needs. */
   settled(): Pick<Answers, 'volts'>;
+}
+
+/** What a screen shows. */
+export interface Picture {
+  /** Different after each change. */
+  readonly version: number;
+  /** Writes red, green, blue and 255 for each pixel, line by line. */
+  draw(into: Uint8Array): void;
 }
 
 export interface Reading {
@@ -60,6 +73,8 @@ export interface Reading {
   colors?: number[];
   /** beep: a steady tone. click: one click each time this starts or ends. */
   sound?: 'beep' | 'click';
+  /** For screens, while they show something. */
+  picture?: Picture;
   /** What it's doing, in simple words. */
   text?: string;
   /** For parts that run code: true while they have enough power to run. */
@@ -98,6 +113,19 @@ export interface I2cChip {
   ): { answer: Uint8Array; memory: Memory };
 }
 
+/** For a chip that code can send bytes to over a clock and a data wire (SPI). */
+export interface SpiChip {
+  /** Its legs for these wires. */
+  clock: string;
+  data: string;
+  /** It only listens while this leg is LOW. */
+  select: string;
+  /** Other legs that tell it what the bytes are for. */
+  others: string[];
+  /** Gives back what goes wrong, in simple words. */
+  receive(part: PartInput, bytes: Uint8Array, isHigh: (leg: string) => boolean): string | undefined;
+}
+
 export interface Model {
   elements(part: PartInput): Element[];
   /** For chips: what it knows after this moment. This can change its elements, like switching an output on. */
@@ -105,6 +133,7 @@ export interface Model {
   /** For parts that notice how time passes: what they know this many seconds later. */
   later?(part: PartInput, seconds: number): Memory;
   i2c?: I2cChip;
+  spi?: SpiChip;
   reading(part: PartInput, answers: Answers): Reading;
   warnings?(part: PartInput, answers: Answers, reading: Reading): ModelWarning[];
   /** Where current runs through the part, for the moving dots: from one leg to another, and which element carries it. */

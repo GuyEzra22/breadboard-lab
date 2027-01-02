@@ -5,8 +5,10 @@ import type { ClangJob, ClangResult } from './compiler.worker';
 import type { Library } from './library-files';
 import header from './core/Arduino.h?raw';
 import core from './core/arduino.cpp?raw';
+import pgmspace from './core/pgmspace.h?raw';
 import print from './core/Print.h?raw';
 import stream from './core/Stream.h?raw';
+import wiring from './core/wiring_private.h?raw';
 import { pinsHeader, sourceFiles, type Files } from './sketch';
 
 export const ARDUINO_HEADER = header;
@@ -41,27 +43,44 @@ export function clang(job: ClangJob): Promise<ClangResult> {
 }
 
 export interface Prepared {
-  /** The person's files, together with what the app adds to them. */
   files: Tree;
   args: string[];
-  libraries: Library[];
 }
-/** What every call to the compiler needs to know about a sketch. */
+/** Files that are in folders, the way the compiler wants them. */
+function treeOf(files: Files): Tree {
+  const tree: Tree = {};
+  for (const [path, text] of Object.entries(files)) {
+    const folders = path.split('/');
+    const name = folders.pop()!;
+    let folder = tree;
+    for (const next of folders) folder = (folder[next] ??= {}) as Tree;
+    folder[name] = text;
+  }
+  return tree;
+}
+
+/** The person's files, together with what the app adds to them. */
 export async function prepare(files: Files, controller: ControllerDef): Promise<Prepared> {
   // Their texts are big, and only needed once there is code.
   const { librariesFor } = await import('./library-files');
-  const libraries = librariesFor(files);
+  const added = withLibraries(librariesFor(files), controller);
+  return { ...added, files: { ...sourceFiles(files), ...added.files } };
+}
+
+/** What the app adds to every call to the compiler. */
+export function withLibraries(libraries: Library[], controller: ControllerDef): Prepared {
   return {
     files: {
-      ...sourceFiles(files),
       core: {
         'Arduino.h': header,
         'Print.h': print,
         'Stream.h': stream,
+        'pgmspace.h': pgmspace,
+        'wiring_private.h': wiring,
         'pins_arduino.h': pinsHeader(controller),
         'arduino.cpp': core,
       },
-      libraries: Object.fromEntries(libraries.map(library => [library.name, library.files])),
+      libraries: Object.fromEntries(libraries.map(({ name, files }) => [name, treeOf(files)])),
     },
     args: [
       ...LANGUAGE_ARGS,
@@ -69,6 +88,5 @@ export async function prepare(files: Files, controller: ControllerDef): Promise<
       ...[ARDUINO_VERSION, ...controller.defines].map(define => `-D${define}`),
       ...libraries.map(({ name }) => `-Ilibraries/${name}`),
     ],
-    libraries,
   };
 }

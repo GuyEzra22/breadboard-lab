@@ -17,9 +17,9 @@ The browser opens by itself. After the install, everything works offline. The C+
 
 ## What is simulated
 
-Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, the MPU6050 motion sensor, buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons, pin headers and the XIAO ESP32S3.
+Power module, 9V battery and adapter, wires, resistors, capacitors, LEDs, diodes, the potentiometer, light and heat sensors, the MPU6050 motion sensor, a 2.0" color screen (ST7789), buzzers, the transistor, the 4N35 optocoupler, the 74HC595 shift register, push buttons, pin headers and the XIAO ESP32S3.
 
-The XIAO runs real C++, written the Arduino way. Your code can switch pins, read buttons, measure knobs and sensors, dim LEDs, and send text to the Serial Monitor and back. It can also talk to the motion sensor with Adafruit's own library. For what isn’t there yet, like `tone` and `attachInterrupt`, the app says so. Open the example "Blink with code" to start, and then the other ones with code.
+The XIAO runs real C++, written the Arduino way. Your code can switch pins, read buttons, measure knobs and sensors, dim LEDs, and send text to the Serial Monitor and back. It can also read the motion sensor and draw on the screen, with Adafruit's own libraries. For what isn’t there yet, like `tone` and `attachInterrupt`, the app says so. Open the example "Blink with code" to start, and then the other ones with code.
 
 The code editor is the one from VS Code. It sits next to the bench or fills the window, and it has files, completion, live error checking, a formatter and seven color themes.
 
@@ -56,7 +56,7 @@ For one more resistor value, LED color or capacitor, use "Add your own part" in 
 2. Set `shape.kind` to the name of a file in `src/view/shapes/`, or add a new shape there.
 3. Set `sim.model` to the name of a file in `src/sim/models/`, or add a new model there. Without `sim`, the app says that the part isn't simulated.
 
-For a chip that code talks to over I2C, the model also has an `i2c` part, as in `mpu6050.ts`. A part that feels motion sets `axes`, and the app then lets you pick up the whole board. To add an Arduino library, put its folder in `src/code/libraries/`.
+For a chip that code talks to over I2C, the model also has an `i2c` part, as in `mpu6050.ts`. For one that gets its bytes over SPI, it is an `spi` part, as in `st7789.ts`. A part that feels motion sets `axes`, and the app then lets you pick up the whole board. To add an Arduino library, put its folder in `src/code/libraries/`.
 
 New files are found on their own. Nothing else needs to change.
 

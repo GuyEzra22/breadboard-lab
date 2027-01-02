@@ -90,11 +90,12 @@ export class App {
   }
   passTime(seconds: number) {
     const average = new Average();
-    this.programs.pass(seconds, stretch => {
+    const solve = (stretch: number) => {
       const sim = this.solve(stretch);
       average.add(sim, stretch);
-      return benchOf(sim, this.timeline);
-    });
+      return benchOf(sim);
+    };
+    this.programs.pass(seconds, solve, this.timeline);
     // While a program starts, or has much to do, less time passes than the frame took, or none.
     this.sim = average.result() ?? this.sim;
     this.readingsChanged();
@@ -275,8 +276,7 @@ export function legVolts(
 }
 
 /** What the programs get to know about the circuit. */
-export const benchOf = ({ phases, isChanging }: Simulation, timeline: Timeline): Bench => ({
-  deliver: (id, message) => timeline.deliver(id, message),
+export const benchOf = ({ phases, isChanging }: Simulation): Bench => ({
   phases: phases.map(one => ({
     phase: one.phase,
     volts: (id, leg) => legVolts(one, id, leg),

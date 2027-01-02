@@ -1,7 +1,18 @@
 // Ready-made circuits to open and play with.
 import { BLACK_WIRE, RED_WIRE } from '../parts/wire-colors';
 import type { Item } from './circuit';
-import { BLINK, BREATHE, BUTTON, KNOB, NIGHT_LIGHT, RAINBOW, TALK, TILT } from './sketches';
+import {
+  BLINK,
+  BREATHE,
+  BUBBLE,
+  BUTTON,
+  HELLO_SCREEN,
+  KNOB,
+  NIGHT_LIGHT,
+  RAINBOW,
+  TALK,
+  TILT,
+} from './sketches';
 
 export interface Example {
   name: string;
@@ -45,6 +56,9 @@ const railHole = (column: number) => column - 2 - Math.floor((column - 2) / 6);
 
 const BLUE = { color: '#2456c8' };
 const GREEN = { color: '#1f9a45' };
+const YELLOW = { color: '#f2c21b' };
+const ORANGE = { color: '#f07818' };
+const WHITE = { color: '#f0f0ec' };
 
 /** A button that joins `to` to + while pressed. Otherwise a 10K resistor holds it at −. */
 const signalButton = (id: string, column: number, row: string, to: number): Item[] => [
@@ -52,6 +66,18 @@ const signalButton = (id: string, column: number, row: string, to: number): Item
   item(id, 'push-button', [`e${column}`, `f${column}`, `e${column + 2}`, `f${column + 2}`]),
   item(`${id}-down`, 'resistor-10000', [`i${column + 2}`, `B-${railHole(column + 2)}`]),
   item(`${id}-signal`, 'jumper-wires', [`${row}${column + 2}`, `${row}${to}`], GREEN),
+];
+
+/** The color screen, wired to the XIAO. Its first leg is in this column. */
+const screen = (column: number): Item[] => [
+  item('screen', 'screen-st7789', holes('j', column, column + 6)),
+  item('screen-select', 'jumper-wires', ['a11', `f${column}`], ORANGE),
+  item('screen-dc', 'jumper-wires', ['a12', `g${column + 1}`], YELLOW),
+  item('screen-reset', 'jumper-wires', ['a13', `h${column + 2}`], WHITE),
+  item('screen-data', 'jumper-wires', ['j13', `i${column + 3}`], GREEN),
+  item('screen-clock', 'jumper-wires', ['j15', `h${column + 4}`], BLUE),
+  item('screen-red', 'jumper-wires', ['i12', `g${column + 5}`], RED),
+  item('screen-black', 'jumper-wires', ['j11', `f${column + 6}`], BLACK),
 ];
 
 /** An LED for one output, with its own resistor. */
@@ -352,5 +378,26 @@ export const EXAMPLES: Example[] = [
       ...pinLed('a10', 33, 'j11'),
     ],
     code: { xiao: TILT },
+  },
+  {
+    name: 'Hello screen',
+    about: 'The code draws text and shapes on the color screen. Change a text or a color.',
+    items: [xiao, ...screen(24)],
+    code: { xiao: HELLO_SCREEN },
+  },
+  {
+    name: 'Bubble level',
+    about:
+      'Pick up the board and tilt it. The bubble on the screen moves, and it’s green when level.',
+    items: [
+      xiao,
+      item('sensor', 'mpu6050', holes('e', 22, 29), { celsius: 25 }),
+      item('sensor-red', 'jumper-wires', ['j12', 'a22'], RED),
+      item('sensor-black', 'jumper-wires', ['i11', 'a23'], BLACK),
+      item('sensor-clock', 'jumper-wires', ['a15', 'b24'], BLUE),
+      item('sensor-data', 'jumper-wires', ['a14', 'b25'], GREEN),
+      ...screen(38),
+    ],
+    code: { xiao: BUBBLE },
   },
 ];
