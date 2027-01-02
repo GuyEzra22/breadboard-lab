@@ -175,3 +175,44 @@ void loop() {
   }
 }
 `;
+
+export const TILT = `// Feels how far the sensor is tilted. The LED
+// lights up when it's more than 30 degrees.
+// Open the Serial Monitor to see the numbers.
+
+// A library: code from others that knows
+// how to talk to this sensor.
+#include <Adafruit_MPU6050.h>
+
+Adafruit_MPU6050 sensor;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(D0, OUTPUT);  // the LED
+
+  // Looks for the sensor on SDA and SCL.
+  if (!sensor.begin()) {
+    Serial.println("Check the wires.");
+    while (true) delay(100);  // stop here
+  }
+}
+
+void loop() {
+  // The sensor fills in these three.
+  sensors_event_t pull, turn, temp;
+  sensor.getEvent(&pull, &turn, &temp);
+
+  // Lying flat, only Z feels the Earth: 9.8.
+  float x = pull.acceleration.x;
+  float y = pull.acceleration.y;
+  float z = pull.acceleration.z;
+
+  // The more X and Y feel, the bigger the angle.
+  float tilt = degrees(atan2(sqrt(x * x + y * y), z));
+  digitalWrite(D0, tilt > 30 ? HIGH : LOW);
+
+  Serial.printf("X %5.1f  Y %5.1f  Z %5.1f", x, y, z);
+  Serial.printf("  tilt %3.0f degrees\\n", tilt);
+  delay(200);
+}
+`;

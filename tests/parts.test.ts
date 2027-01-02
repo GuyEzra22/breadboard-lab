@@ -47,8 +47,9 @@ describe('part files', () => {
       'battery-9v': 1,
       'adapter-9v': 1,
       'xiao-esp32s3': 1,
+      mpu6050: 1,
     });
-    expect(PARTS).toHaveLength(39);
+    expect(PARTS).toHaveLength(40);
   });
   it('have legs, text and an existing shape once they can be placed', () => {
     for (const def of PARTS.filter(p => !p.comingIn)) {

@@ -1,4 +1,5 @@
 // What a simulation model for a part looks like. Models live in ./models and are found on their own.
+import type { Turn } from '../board/turn';
 import type { Props } from '../parts/types';
 import type { Element, RegulatorState } from './solver';
 
@@ -13,6 +14,8 @@ export interface PartInput {
   options: Record<string, unknown>;
   /** True while someone holds this part down. */
   pressed: boolean;
+  /** How the part lies in the room. With no turn, its Z points up. */
+  turn: Turn;
   /** What a chip knows from a moment ago. Empty when it was just switched on. */
   memory: Memory;
   /** What the person's code does with each leg right now. */
@@ -32,7 +35,7 @@ export type PinState = SteadyState | number;
 export type PinStates = Readonly<Record<string, PinState | undefined>>;
 
 /** What a chip keeps from one moment to the next. */
-export type Memory = Readonly<Record<string, string | boolean>>;
+export type Memory = Readonly<Record<string, string | boolean | number | readonly number[]>>;
 
 /** What the solver found, as seen by one part. */
 export interface Answers {
@@ -80,10 +83,28 @@ export type ModelWarning = Omit<Warning, 'items' | 'explains'> & {
   blamesConductors?: boolean;
 };
 
+/** For a chip that code can talk to over two wires: SDA carries the bits, and SCL says when to look. */
+export interface I2cChip {
+  /** Its legs for these wires. */
+  sda: string;
+  scl: string;
+  /** Undefined while it can't answer, like without power. */
+  address(part: PartInput, answers: Pick<Answers, 'volts'>): number | undefined;
+  /** Takes the bytes, and gives back as many as the program wants. */
+  exchange(
+    part: PartInput,
+    bytes: Uint8Array,
+    answerLength: number,
+  ): { answer: Uint8Array; memory: Memory };
+}
+
 export interface Model {
   elements(part: PartInput): Element[];
   /** For chips: what it knows after this moment. This can change its elements, like switching an output on. */
   remember?(part: PartInput, answers: Pick<Answers, 'volts'>): Memory;
+  /** For parts that notice how time passes: what they know this many seconds later. */
+  later?(part: PartInput, seconds: number): Memory;
+  i2c?: I2cChip;
   reading(part: PartInput, answers: Answers): Reading;
   warnings?(part: PartInput, answers: Answers, reading: Reading): ModelWarning[];
   /** Where current runs through the part, for the moving dots: from one leg to another, and which element carries it. */

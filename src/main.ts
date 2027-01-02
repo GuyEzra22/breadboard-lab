@@ -10,6 +10,7 @@ import { Library } from './board/library';
 import { addToTray, partDef } from './parts';
 import { alerts } from './ui/alerts';
 import { App } from './ui/app';
+import { boardTurner } from './ui/board-turner';
 import { buzzers } from './ui/buzzers';
 import { circuits as circuitActions } from './ui/circuits';
 import { clock } from './ui/clock';
@@ -62,6 +63,7 @@ const bar = contextBar(app, act);
 alerts(app);
 const circuits = circuitActions(app, act);
 workbench(app, act, circuits.save);
+boardTurner(app, act);
 const guide = coach(app, act, bins, circuits.open);
 const toggles = toolbar(app, act, circuits, guide);
 

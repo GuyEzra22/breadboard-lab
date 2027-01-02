@@ -204,7 +204,7 @@ describe('the shared clock', () => {
       clock += FRAME * 1000;
       programs.pass(FRAME, seconds => {
         stretches.push([Number(seconds.toFixed(6)), programs.pins.get('xiao')!.D0]);
-        return { phases: [], isChanging: false };
+        return { phases: [], isChanging: false, deliver: () => ({ answer: null }) };
       });
       return stretches;
     };
@@ -256,7 +256,7 @@ describe('the shared clock', () => {
       programs.pass(FRAME, () => {
         solved++;
         clock += 0.3;
-        return { phases: [], isChanging: false };
+        return { phases: [], isChanging: false, deliver: () => ({ answer: null }) };
       });
       link.answer();
       return 'ok';

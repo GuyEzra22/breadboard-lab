@@ -44,6 +44,14 @@ const DOCS: Record<string, string> = {
   readStringUntil:
     "Reads text up to this letter. The Serial Monitor ends each line with `\\n`.\n\n```cpp\nString line = Serial.readStringUntil('\\n');\n```",
   parseInt: 'Reads the next whole number from the text that was sent.',
+  Wire: 'Talks to other chips over two wires: SDA carries the data, and SCL says when to look. This is called I2C. Most sensor libraries use it for you.\n\nOn the XIAO, SDA is D4 and SCL is D5.',
+  beginTransmission:
+    'Starts a message to the chip with this address. Nothing is sent before `endTransmission()`.',
+  endTransmission:
+    'Sends the message. It gives 0 when the chip got it, and 2 when no chip answered.\n\n```cpp\nif (Wire.endTransmission() != 0) {\n  // check the wires\n}\n```',
+  requestFrom:
+    'Asks a chip for a number of bytes. Get them with `Wire.read()`.\n\n```cpp\nWire.requestFrom(0x68, 2);\n```',
+  setClock: 'Sets how fast the chips talk. 100000 is normal, and 400000 is fast.',
   String: 'Text that can grow and change. `"Light: " + String(5)` puts two together.',
   F: 'Saves memory on the real board. It changes nothing in what is printed.',
   HIGH: 'The pin is at 3.3V.',

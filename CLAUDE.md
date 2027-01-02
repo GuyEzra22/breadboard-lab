@@ -15,8 +15,8 @@ A local 3D breadboard simulator with the parts one person really owns. The user 
 
 Phases 1 (building), 2 (simulation), 3 (diode, transistor, potentiometer, sensors, buzzers, RGB LED) and 4 (capacitors, 4N35, 74HC595, a form for adding your own part) are done. Stop after each phase, so the user can try it.
 
-- **Now**: code for the XIAO ESP32S3, in Arduino C++. Done: the board, upload, the code editor, inputs, dimming and the Serial Monitor. Next: the same sketch on the real board, once the user has it. A button that saves the sketch as `.ino` comes before that.
-- **Later**: Raspberry Pi Pico, STM32, MPU6050, INMP441, MAX98357A, 2.0" screen. Keep room for them in the design.
+- **Now**: code for the XIAO ESP32S3, in Arduino C++. Done: the board, upload, the code editor, inputs, dimming, the Serial Monitor, and the MPU6050 over I2C. Next: the 2.0" screen (SPI), then the MAX98357A and the INMP441 (I2S), one pull request each. After that: a button that saves the sketch as `.ino`, and the same sketch on the real board.
+- **Later**: Raspberry Pi Pico, STM32. Keep room for them in the design.
 
 A part that waits for its phase has `comingIn` in its file.
 
@@ -31,6 +31,7 @@ A part that waits for its phase has `comingIn` in its file.
 
 - Lint with oxlint. typescript-eslint doesn't support TypeScript 7 yet.
 - In code, "board" is the breadboard. A part that runs sketches is a `controller`. `src/code/core/` keeps the names and values of Espressif's Arduino core 3.
+- `src/code/libraries/Adafruit_*` are copies. Leave them as they are, so that a sketch works the same on the real board.
 - `window.bblText` (dev only) is the open text editor.
 - Units in the code are hole pitches: 1 = 2.54 mm. x runs along the board, z points to the front.
 - `window.bbl` (dev only) holds `app`, `scene` and `act` for browser checks. `bbl.scene.screenOf('a15')` gives a hole's place on the screen.

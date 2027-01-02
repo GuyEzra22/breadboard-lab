@@ -24,6 +24,15 @@ export interface PinVolts {
   applied: number;
 }
 
+/** Bytes that the program sends to a chip over two pins, and how many it wants back. */
+export interface Message {
+  sda: number;
+  scl: number;
+  address: number;
+  bytes: Uint8Array;
+  answerLength: number;
+}
+
 /** Where each number is. */
 const LIMIT = 0; // The app lets the program run up to here.
 const FLOOR = 1; // The app is already here. A program that was busy thinking goes on from this time.
@@ -47,8 +56,13 @@ const CHANGES = VOLTS + MOST_PHASES * PINS;
 const ROOM = 4096;
 const INPUT = CHANGES + ROOM;
 const INPUT_ROOM = 1024;
-const CELLS = INPUT + INPUT_ROOM;
+const SENT = INPUT + INPUT_ROOM; // 1 while a message waits for its answer. After it: what the message says.
+const MESSAGE_PARTS = 5;
+const ANSWER = SENT + 1 + MESSAGE_PARTS; // 1 when a chip has answered the last message.
+const CELLS = ANSWER + 1;
 const TEXT_ROOM = 65536;
+/** The most bytes in one message, and in its answer. */
+export const MESSAGE_ROOM = 4096;
 
 const LOOSE = -(2n ** 62n);
 /** The voltages of a circuit that changes by itself may be this old, in microseconds. */
@@ -80,10 +94,13 @@ const unpack = (packed: bigint): PinChange => {
 export class Link {
   private cells: BigInt64Array;
   private text: Uint8Array;
+  /** The bytes of a message, and then those of its answer. */
+  private message: Uint8Array;
 
   constructor(readonly memory = newMemory()) {
     this.cells = new BigInt64Array(memory, 0, CELLS);
     this.text = new Uint8Array(memory, CELLS * 8, TEXT_ROOM);
+    this.message = new Uint8Array(memory, CELLS * 8 + TEXT_ROOM, MESSAGE_ROOM);
   }
 
   private get(cell: number) {
@@ -136,6 +153,24 @@ export class Link {
     this.set(ANSWERED, this.get(ASKED));
     Atomics.notify(this.cells, ANSWERED);
   }
+  /** The message that waits for an answer, if any. */
+  takeMessage(): Message | null {
+    if (!this.get(SENT)) return null;
+    this.set(SENT, 0);
+    const part = (i: number) => this.get(SENT + 1 + i);
+    return {
+      sda: part(0),
+      scl: part(1),
+      address: part(2),
+      bytes: this.message.slice(0, part(3)),
+      answerLength: part(4),
+    };
+  }
+  /** null when no chip answers. */
+  reply(answer: Uint8Array | null) {
+    if (answer) this.message.set(answer);
+    this.set(ANSWER, Number(!!answer));
+  }
   /** What the program has printed since the last call. */
   takeText(): Uint8Array<ArrayBuffer> {
     const from = this.get(SHOWN);
@@ -178,6 +213,15 @@ export class Link {
       if (answered >= asked) return;
       Atomics.wait(this.cells, ANSWERED, BigInt(answered));
     }
+  }
+  /** Sends bytes to a chip, and waits for what it sends back. null when no chip answers. */
+  send({ sda, scl, address, bytes, answerLength }: Message, micros: number): Uint8Array | null {
+    this.message.set(bytes);
+    const parts = [sda, scl, address, bytes.length, answerLength];
+    parts.forEach((part, i) => this.set(SENT + 1 + i, part));
+    this.set(SENT, 1);
+    this.ask(micros);
+    return this.get(ANSWER) ? this.message.slice(0, answerLength) : null;
   }
   print(bytes: Uint8Array) {
     let printed = this.get(PRINTED);
@@ -234,7 +278,7 @@ export class Link {
 }
 
 function newMemory() {
-  const memory = new SharedArrayBuffer(CELLS * 8 + TEXT_ROOM);
+  const memory = new SharedArrayBuffer(CELLS * 8 + TEXT_ROOM + MESSAGE_ROOM);
   const cells = new BigInt64Array(memory, 0, CELLS);
   // Nothing is known about the pins yet, so the first read has to ask.
   cells[APPLIED] = -1n;

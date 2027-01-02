@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Code from others, kept as it is
+src/code/libraries/Adafruit_*/** linguist-vendored

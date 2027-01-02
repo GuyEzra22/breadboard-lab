@@ -30,6 +30,8 @@ export interface Tool {
   readonly cursor: string;
   /** False while a mouse press could still turn out to be a click. */
   readonly started: boolean;
+  /** For a tool that stays in the hand: the mouse goes down on the bench. */
+  press?(event: PointerEvent): void;
   move(event: PointerEvent): void;
   /** `clicked`: the mouse button went down and up at the same place on the board. */
   release(event: PointerEvent, clicked: boolean): void;

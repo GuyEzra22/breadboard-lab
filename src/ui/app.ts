@@ -3,6 +3,7 @@ import { countLeft } from '../board/circuit';
 import { nets, trace } from '../board/connect';
 import { postLoc } from '../board/locate';
 import type { Editor } from '../board/history';
+import { feltAxes, FLAT, type Turn } from '../board/turn';
 import type { Library, Settings } from '../board/library';
 import { Programs, type Bench } from '../code/programs';
 import { addToTray, partDef, PARTS, takeFromTray } from '../parts';
@@ -33,6 +34,8 @@ export class App {
   readonly controllers = new Controllers(this);
   /** Buttons set to stay down. Not saved: nobody holds a button forever. */
   readonly heldDown = new Set<string>();
+  /** How the board is held, or null while it lies on the table. Not saved. */
+  turn: Turn | null = null;
   /** The button held down with the mouse or keyboard. */
   private pressing: string | null = null;
   private refused = false;
@@ -90,10 +93,13 @@ export class App {
     this.programs.pass(seconds, stretch => {
       const sim = this.solve(stretch);
       average.add(sim, stretch);
-      return benchOf(sim);
+      return benchOf(sim, this.timeline);
     });
     // While a program starts, or has much to do, less time passes than the frame took, or none.
     this.sim = average.result() ?? this.sim;
+    this.readingsChanged();
+  }
+  private readingsChanged() {
     for (const listener of this.readingListeners) listener();
   }
 
@@ -124,6 +130,7 @@ export class App {
     return {
       split: this.settings.splitRails,
       pressed: this.pressed,
+      turn: this.turn ?? FLAT,
       pins: this.programs.pins,
     };
   }
@@ -141,6 +148,13 @@ export class App {
     this.pressing = id;
     this.sound.play(id ? 'press' : 'release');
     this.solveAgain();
+  }
+  /** Turns the whole board in the hand. null puts it down. */
+  hold(turn: Turn | null) {
+    this.turn = turn;
+    this.scene.hold(turn, feltAxes(this.items, partDef) ?? FLAT);
+    this.sim = this.solve();
+    this.readingsChanged();
   }
   toggleHeld(id: string) {
     if (!this.heldDown.delete(id)) this.heldDown.add(id);
@@ -261,7 +275,8 @@ export function legVolts(
 }
 
 /** What the programs get to know about the circuit. */
-export const benchOf = ({ phases, isChanging }: Simulation): Bench => ({
+export const benchOf = ({ phases, isChanging }: Simulation, timeline: Timeline): Bench => ({
+  deliver: (id, message) => timeline.deliver(id, message),
   phases: phases.map(one => ({
     phase: one.phase,
     volts: (id, leg) => legVolts(one, id, leg),

@@ -1,6 +1,7 @@
 // What a part definition file contains. Nothing here knows about 3D or math:
 // `shape.kind` names a file in src/view/shapes, `sim.model` names one in src/sim/models.
 
+import type { Turn } from '../board/turn';
 import type { OwnPart } from './own';
 
 export type Props = Record<string, string | number | boolean>;
@@ -116,6 +117,8 @@ export interface PartDef {
   shape?: { kind: string; [key: string]: unknown };
   sim?: { model: string; [key: string]: unknown };
   controller?: ControllerDef;
+  /** For parts that feel how the board is held: where their own X, Y and Z point. */
+  axes?: Turn;
   /** For parts the person added: what they filled in. */
   own?: OwnPart;
   /** Set while the part can't be placed yet: the build phase that adds it. */

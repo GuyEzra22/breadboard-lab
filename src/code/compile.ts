@@ -1,7 +1,7 @@
 // Turns a sketch into a program that the app can run.
 import type { Tree } from '@yowasp/clang';
 import type { ControllerDef } from '../parts/types';
-import { allFiles, clang, CORE_SOURCE, FILE_ARGS, LANGUAGE_ARGS } from './clang';
+import { clang, CORE_SOURCE, prepare, type Prepared } from './clang';
 import type { ClangResult } from './compiler.worker';
 import { readFailure, type Problem } from './problems';
 import { cppFiles, type Files } from './sketch';
@@ -10,27 +10,30 @@ export type Compiled = { program: WebAssembly.Module } | { problems: Problem[] }
 
 const STORE = 'bbl-programs';
 const OUTPUT = 'program.wasm';
-const CORE_OBJECT = 'arduino.o';
-const OPTIONS = [...LANGUAGE_ARGS, ...FILE_ARGS];
+/** Libraries are read together with this, so that the compiler doesn't read it again for each file. */
+const LIBRARY_PREAMBLE = '#include <Arduino.h>\n';
 
 export async function compile(files: Files, controller: ControllerDef): Promise<Compiled> {
-  const sources = allFiles(files, controller);
-  const args = [
-    ...OPTIONS,
-    '-mexec-model=reactor',
-    '-fdiagnostics-print-source-range-info',
-    ...cppFiles(files),
-    CORE_OBJECT,
-  ];
-  const key = await keyOf([sources, args]);
+  const prepared = await prepare(files, controller);
+  const key = await keyOf([prepared.files, prepared.args]);
   const known = await stored(key);
   if (known) return { program: await WebAssembly.compile(known) };
 
-  const core = await coreObject(sources);
-  if (!core.made) return { problems: readFailure(core.messages) };
+  const objects: Tree = {};
+  for (const source of [CORE_SOURCE, ...librarySources(prepared)]) {
+    const { made, messages } = await objectOf(source, prepared);
+    if (!made) return { problems: readFailure(messages) };
+    objects[`${source.replaceAll('/', '-')}.o`] = made;
+  }
   const { made, messages } = await clang({
-    files: { ...sources, [CORE_OBJECT]: core.made },
-    args,
+    files: { ...prepared.files, ...objects },
+    args: [
+      ...prepared.args,
+      '-mexec-model=reactor',
+      '-fdiagnostics-print-source-range-info',
+      ...cppFiles(files),
+      ...Object.keys(objects),
+    ],
     output: OUTPUT,
   });
   if (!made) return { problems: readFailure(messages, files) };
@@ -39,13 +42,28 @@ export async function compile(files: Files, controller: ControllerDef): Promise<
   return { program: await WebAssembly.compile(wasm) };
 }
 
-/** Arduino's own functions. They take the longest to compile and never change, so it's done only once. */
-async function coreObject({ core }: Tree): Promise<Pick<ClangResult, 'made' | 'messages'>> {
-  const args = [...OPTIONS, '-c', CORE_SOURCE];
-  const key = await keyOf([core, args]);
+const librarySources = ({ libraries }: Prepared) =>
+  libraries.flatMap(({ name, files }) =>
+    Object.keys(files)
+      .filter(file => /\.cp*$/.test(file))
+      .map(file => `libraries/${name}/${file}`),
+  );
+
+/** Arduino's own functions and the libraries never change, so each of them is compiled only once. */
+async function objectOf(
+  source: string,
+  { files, args }: Prepared,
+): Promise<Pick<ClangResult, 'made' | 'messages'>> {
+  const { core, libraries } = files;
+  const key = await keyOf([source, core, libraries, args]);
   const known = await stored(key);
   if (known) return { made: known, messages: '' };
-  const result = await clang({ files: { core: core! }, args, output: CORE_OBJECT });
+  const result = await clang({
+    files: { core: core!, libraries: libraries! },
+    args: [...args, '-c', source],
+    output: 'library.o',
+    preamble: source.endsWith('.cpp') && source !== CORE_SOURCE ? LIBRARY_PREAMBLE : undefined,
+  });
   if (result.made) await keep(key, new Uint8Array(result.made));
   return result;
 }

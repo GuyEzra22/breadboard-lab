@@ -1,8 +1,8 @@
 // Asks the compiler about code that is still being written: mistakes, completions and parameters.
 import type { ControllerDef } from '../parts/types';
-import { allFiles, clang, FILE_ARGS, LANGUAGE_ARGS } from './clang';
+import { clang, prepare } from './clang';
 import { readFailure, readProblems, toBytes, type Problem } from './problems';
-import { cppFiles, MAIN_FILE, placeInCpp, SKETCH_CPP, type Files } from './sketch';
+import { cppFiles, includesOf, MAIN_FILE, placeInCpp, SKETCH_CPP, type Files } from './sketch';
 
 export interface Place {
   file: string;
@@ -22,17 +22,14 @@ export interface Signature {
   parameters: string[];
 }
 
-const ARGS = [...LANGUAGE_ARGS, ...FILE_ARGS, '-fsyntax-only'];
-const INCLUDE = /^[ \t]*#[ \t]*include[ \t]*([<"])([\w./-]+)[>"]/gm;
-
 /** The library headers that a file gets, also through the person's own headers. */
 function libraryHeaders(files: Files, file: string, seen = new Set<string>()): Set<string> {
   const headers = new Set<string>();
   if (seen.has(file)) return headers;
   seen.add(file);
-  for (const [, , name] of (files[file] ?? '').matchAll(INCLUDE)) {
-    if (!Object.hasOwn(files, name!)) headers.add(name!);
-    else for (const header of libraryHeaders(files, name!, seen)) headers.add(header);
+  for (const name of includesOf(files[file] ?? '')) {
+    if (!Object.hasOwn(files, name)) headers.add(name);
+    else for (const header of libraryHeaders(files, name, seen)) headers.add(header);
   }
   return headers;
 }
@@ -54,8 +51,8 @@ export async function findProblems(files: Files, controller: ControllerDef): Pro
     const preamble = preambleOf(files, file);
     groups.set(preamble, [...(groups.get(preamble) ?? []), file]);
   }
-  const args = [...ARGS, '-Wall', '-fdiagnostics-print-source-range-info'];
-  const all = allFiles(files, controller);
+  const { files: all, args: common } = await prepare(files, controller);
+  const args = [...common, '-fsyntax-only', '-Wall', '-fdiagnostics-print-source-range-info'];
   const results = await Promise.all(
     [...groups].map(([preamble, names]) =>
       clang({ files: all, args: [...args, ...names], preamble }),
@@ -70,10 +67,12 @@ export async function findProblems(files: Files, controller: ControllerDef): Pro
 async function ask(files: Files, controller: ControllerDef, place: Place): Promise<string> {
   const text = files[place.file]?.split('\n')[place.line - 1] ?? '';
   const { file, line } = placeInCpp(files, place);
+  const { files: all, args } = await prepare(files, controller);
   const { answer } = await clang({
-    files: allFiles(files, controller),
+    files: all,
     args: [
-      ...ARGS,
+      ...args,
+      '-fsyntax-only',
       '-Xclang',
       `-code-completion-at=${file}:${line}:${toBytes(text, place.column)}`,
       '-Xclang',

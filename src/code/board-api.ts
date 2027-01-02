@@ -1,7 +1,7 @@
 // What a program can ask of its board. The Arduino functions in core/ are built on these.
 import type { ControllerDef } from '../parts/types';
 import type { PinState } from '../sim/model';
-import type { Link } from './link';
+import type { Link, Message } from './link';
 
 /** What one call takes, in microseconds. The real board is a bit faster. */
 const CALL_MICROS = 1;
@@ -10,6 +10,17 @@ const OUTPUT_BIT = 0x02;
 const PULLUP_BIT = 0x04;
 const PULLDOWN_BIT = 0x08;
 const FULL_NUMBER = 4095;
+/** What Wire gives back: no chip answered, or something else is wrong. */
+const NO_ANSWER = 2;
+const OTHER_ERROR = 4;
+/** On the two wires, each byte takes one more bit: the chip's OK. */
+const BITS_PER_BYTE = 9;
+
+const WHY_NO_OUTPUT = {
+  dimmed: 'analogWrite is using the pin',
+  wire: 'Wire is using the pin',
+  measured: 'the pin isn’t an output',
+};
 
 /** `note` tells the person about something that does nothing on the real board either. */
 export function boardApi(link: Link, controller: ControllerDef, note: (text: string) => void) {
@@ -44,7 +55,7 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
   }
 
   /** What the code last did with a pin: a mode of pinMode, or something that took the pin over. */
-  const uses = new Map<number, number | 'dimmed' | 'measured'>();
+  const uses = new Map<number, number | 'dimmed' | 'measured' | 'wire'>();
   const levels = new Map<number, 'high' | 'low'>();
   const driven = new Map<number, PinState>();
   const has = (pin: number, bit: number) => {
@@ -114,7 +125,7 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
       const use = uses.get(pin);
       const name = nameOf(pin);
       if (typeof use !== 'number') {
-        const why = use === 'dimmed' ? 'analogWrite is using the pin' : 'the pin isn’t an output';
+        const why = use ? WHY_NO_OUTPUT[use] : WHY_NO_OUTPUT.measured;
         sayOnce(
           `digitalWrite(${name}, …) does nothing, because ${why}. Call pinMode(${name}, OUTPUT) first.`,
         );
@@ -152,6 +163,39 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
       return Math.round((volts / analog.fullVolts) * FULL_NUMBER);
     },
     readMillivolts: (pin: number) => Math.round((measure(pin, 'analogReadMilliVolts') ?? 0) * 1000),
+    /** Gives two pins to Wire, or takes them back. */
+    i2cPins(sda: number, scl: number, isStarted: boolean) {
+      passTime();
+      for (const pin of [sda, scl]) {
+        if (!check(pin)) continue;
+        // Chips only ever pull these wires down. The pull-ups bring them back to HIGH.
+        drive(pin, isStarted ? 'pullup' : 'input');
+        if (isStarted) uses.set(pin, 'wire');
+        else uses.delete(pin);
+      }
+    },
+    /** Gives the chip's answer, or one of Wire's error numbers. */
+    i2c(message: Message, clock: number): Uint8Array | number {
+      const taken = [message.sda, message.scl].find(pin => uses.get(pin) !== 'wire');
+      if (taken !== undefined) {
+        passTime();
+        if (legs.has(taken))
+          sayOnce(
+            `Wire can’t use ${nameOf(taken)} any more, because your code gave this pin another job. Take out the pinMode or the other call for ${nameOf(taken)}.`,
+          );
+        return OTHER_ERROR;
+      }
+      const { bytes, answerLength } = message;
+      // Each direction starts with the address.
+      const sent = bytes.length || !answerLength ? 1 + bytes.length : 0;
+      const read = answerLength ? 1 + answerLength : 0;
+      passTime(Math.ceil(((sent + read) * BITS_PER_BYTE * 1e6) / clock));
+      return link.send(message, now) ?? NO_ANSWER;
+    },
+    notSimulated(name: string) {
+      passTime();
+      sayOnce(`${name} isn’t simulated, so it does nothing here. It does work on the real board.`);
+    },
     printTooEarly() {
       sayOnce(
         'Serial prints nothing yet. Put Serial.begin(115200) in setup(), before the first print.',

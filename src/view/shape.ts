@@ -68,7 +68,7 @@ export function buildPart(def: PartDef, points: BuildPoint[], rot: number, props
 export const setLive = (def: PartDef, group: THREE.Group, state: LiveState) =>
   shapeOf(def).live?.(group, state);
 
-/** The path current takes through a part, in world positions. */
+/** The path current takes through a part, in positions on the board. */
 export function routeOf(
   def: PartDef,
   group: THREE.Group,
@@ -77,17 +77,18 @@ export function routeOf(
   from: string,
   to: string,
 ): THREE.Vector3[] {
-  group.updateMatrixWorld();
+  group.updateMatrix();
+  const toPart = group.matrix.clone().invert();
   const legPoint = (id: string) => points[def.pins.findIndex(pin => pin.id === id)];
   const at: Place = id => {
     const leg = legPoint(id);
     if (!leg) return V(...def.posts!.find(post => post.id === id)!.at);
     const height = group.position.y + (leg.y ?? 0) - (points[0]!.y ?? 0);
-    return group.worldToLocal(V(leg.x, height, leg.z));
+    return V(leg.x, height, leg.z).applyMatrix4(toPart);
   };
   const straight = () => [at(from), at(from).setY(0.8), at(to).setY(0.8), at(to)];
   const route = shapeOf(def).route?.(inputFor(def, points, props), from, to, at) ?? straight();
-  const path = route.map(point => group.localToWorld(point.clone()));
+  const path = route.map(point => point.clone().applyMatrix4(group.matrix));
 
   // Legs in holes reach down to the metal strip.
   const stripBelow = (id: string, end: THREE.Vector3) => {

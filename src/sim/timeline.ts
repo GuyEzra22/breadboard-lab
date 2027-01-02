@@ -1,6 +1,7 @@
 // Remembers what happened a moment ago, so that the simulation can go on from there.
 import type { FindPart, Item } from '../board/circuit';
 import { Average, phasesOf } from './average';
+import { deliver, type Delivery, type WireMessage } from './bus';
 import type { Warning } from './model';
 import { dangerFirst, simulate, type Conditions, type Moment, type Simulation } from './simulate';
 
@@ -35,6 +36,7 @@ export class Timeline {
   private before?: Moment;
   private isChanging = false;
   private items: Item[] = [];
+  private conditions: Conditions = {};
   private problems = new Map<string, Problem>();
 
   constructor(private find: FindPart) {}
@@ -46,6 +48,7 @@ export class Timeline {
   }
 
   next(items: Item[], conditions: Conditions, seconds = MOMENT): Simulation {
+    this.conditions = conditions;
     const phases = phasesOf(conditions.pins);
     const rounds = phases.length > 1 && this.isChanging ? Math.ceil(seconds / LONGEST_ROUND) : 1;
     const average = new Average();
@@ -71,6 +74,15 @@ export class Timeline {
       phases: last.flatMap(sim => sim.phases),
       warnings: dangerFirst(shown.map(({ warning }) => warning)),
     };
+  }
+
+  /** Brings a message from the code of one item to the chips it is wired to. */
+  deliver(from: string, message: WireMessage): Delivery {
+    const { items, find, conditions, before } = this;
+    const { memory, ...delivery } = deliver(items, find, { ...conditions, before }, from, message);
+    if (memory && before)
+      this.before = { ...before, memories: new Map([...before.memories, memory]) };
+    return delivery;
   }
 
   private count(warnings: Warning[], items: Item[], conditions: Conditions, seconds: number) {
