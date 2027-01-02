@@ -1,7 +1,7 @@
 // Turns a sketch into a program that the app can run.
 import type { Tree } from '@yowasp/clang';
 import type { ControllerDef } from '../parts/types';
-import { clang, CORE_SOURCE, prepare, type Prepared } from './clang';
+import { clang, CORE_SOURCE, prepare, withLibraries, type Prepared } from './clang';
 import type { ClangResult } from './compiler.worker';
 import { readFailure, type Problem } from './problems';
 import { cppFiles, type Files } from './sketch';
@@ -20,8 +20,8 @@ export async function compile(files: Files, controller: ControllerDef): Promise<
   if (known) return { program: await WebAssembly.compile(known) };
 
   const objects: Tree = {};
-  for (const source of [CORE_SOURCE, ...librarySources(prepared)]) {
-    const { made, messages } = await objectOf(source, prepared);
+  for (const [source, needs] of await addedSources(files, controller)) {
+    const { made, messages } = await objectOf(source, needs);
     if (!made) return { problems: readFailure(messages) };
     objects[`${source.replaceAll('/', '-')}.o`] = made;
   }
@@ -42,12 +42,19 @@ export async function compile(files: Files, controller: ControllerDef): Promise<
   return { program: await WebAssembly.compile(wasm) };
 }
 
-const librarySources = ({ libraries }: Prepared) =>
-  libraries.flatMap(({ name, files }) =>
-    Object.keys(files)
-      .filter(file => /\.cp*$/.test(file))
-      .map(file => `libraries/${name}/${file}`),
-  );
+/** The files that the app adds to a sketch, each with only what it needs. So they stay the same for all sketches. */
+async function addedSources(files: Files, controller: ControllerDef) {
+  const { librariesFor, withItsOwn } = await import('./library-files');
+  const sources: [source: string, needs: Prepared][] = [
+    [CORE_SOURCE, withLibraries([], controller)],
+  ];
+  for (const library of librariesFor(files)) {
+    const needs = withLibraries(withItsOwn(library), controller);
+    for (const file of Object.keys(library.files))
+      if (/\.cp*$/.test(file)) sources.push([`libraries/${library.name}/${file}`, needs]);
+  }
+  return sources;
+}
 
 /** Arduino's own functions and the libraries never change, so each of them is compiled only once. */
 async function objectOf(

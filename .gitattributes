@@ -1,4 +1,4 @@
 * text=auto eol=lf
 
-# Code from others, kept as it is
-src/code/libraries/Adafruit_*/** linguist-vendored
+# Code from others, kept as it is. GitHub folds it in pull requests and doesn't count it as ours.
+src/code/libraries/Adafruit_*/** linguist-vendored linguist-generated

@@ -3,7 +3,8 @@
 import type { ControllerDef } from '../parts/types';
 import type { PinState, PinStates } from '../sim/model';
 import type { Delivery, WireMessage } from '../sim/bus';
-import { Link, type PinChange } from './link';
+import type { Signal } from '../sim/spi';
+import { Link, type Change } from './link';
 
 /** The most time one frame may spend on the circuit, in milliseconds. After that, the bench runs slower. */
 const MAX_WORK_MS = 9;
@@ -30,17 +31,29 @@ export interface Bench {
     volts(id: string, leg: string): number | null;
   }[];
   isChanging: boolean;
-  /** Brings a message to the chips that are wired to a board. */
+}
+
+/** The chips that code can talk to. */
+export interface Chips {
+  /** Brings a message to those that are wired to a board, and gets the answer. */
   deliver(id: string, message: WireMessage): Delivery;
+  /** Tells them what a board does on its legs. Gives back what goes wrong, in simple words. */
+  hear(id: string, signal: Signal, pins: PinStates): string | undefined;
+  /** True when a change of this leg means nothing to the rest of the circuit. */
+  isQuiet(id: string, leg: string): boolean;
 }
 
 interface Program {
   id: string;
   controller: ControllerDef;
+  /** By pin number. */
+  legs: ReadonlyMap<number, string>;
   link: Link;
   stop(): void;
   pins: PinStates;
-  changes: PinChange[];
+  /** What it did that the circuit doesn't have yet, from `next` on. */
+  changes: Change[];
+  next: number;
   /** How many of its changes the circuit has. */
   applied: number;
   /** It waits for the voltages of this very moment. */
@@ -53,8 +66,6 @@ interface Program {
 export class Programs {
   private running = new Map<string, Program>();
   private now = 0;
-  /** The circuit as it is now. */
-  private bench?: Bench;
   /** Gets what a program prints. */
   onText: (id: string, bytes: Uint8Array) => void = () => undefined;
   /** Gets why no chip answers a program. */
@@ -70,10 +81,12 @@ export class Programs {
     this.running.set(id, {
       id,
       controller,
+      legs: new Map(Object.entries(controller.gpio).map(([leg, pin]) => [pin, leg])),
       link,
       stop: launch(link),
       pins: {},
       changes: [],
+      next: 0,
       applied: 0,
       isAsking: false,
       horizon: this.now,
@@ -100,7 +113,7 @@ export class Programs {
   }
 
   /** Lets time pass. Calls `solve` for each stretch of time in which no pin changes. */
-  pass(seconds: number, solve: (seconds: number) => Bench) {
+  pass(seconds: number, solve: (seconds: number) => Bench, chips: Chips) {
     const programs = [...this.running.values()];
     const frame = seconds * 1e6;
     const target = this.now + frame;
@@ -113,15 +126,14 @@ export class Programs {
     for (;;) {
       for (const program of programs) this.listen(program);
       const reach = Math.min(target, ...programs.map(({ horizon }) => horizon));
-      this.goTo(reach, programs, solve, () => isLate());
+      this.goTo(reach, programs, solve, chips, () => isLate());
       // No time left for more questions in this frame. The program waits instead of the whole bench: it
       // looks as if it was a bit slower. Its changes still count one by one, because a chip needs each of
       // them. When there are many, the bench does wait.
       if (isLate() && programs.some(({ isAsking }) => isAsking)) {
         const others = programs.filter(({ isAsking }) => !isAsking);
-        this.goTo(Math.min(target, ...others.map(({ horizon }) => horizon)), programs, solve, () =>
-          isLate(MAX_EXTRA_MS),
-        );
+        const othersReach = Math.min(target, ...others.map(({ horizon }) => horizon));
+        this.goTo(othersReach, programs, solve, chips, () => isLate(MAX_EXTRA_MS));
       }
       const asking = programs.filter(({ isAsking, horizon }) => isAsking && horizon <= this.now);
       for (const { link } of programs) {
@@ -129,7 +141,7 @@ export class Programs {
         link.allowUntil(this.now + lead);
       }
       for (const program of asking) {
-        this.deliver(program);
+        this.deliver(program, chips);
         program.link.answer();
       }
       if (this.now >= target || isLate()) break;
@@ -144,20 +156,17 @@ export class Programs {
     reach: number,
     programs: Program[],
     solve: (seconds: number) => Bench,
+    chips: Chips,
     isLate: () => boolean,
   ) {
     let bench: Bench | null = null;
     while (this.now < reach && !isLate()) {
-      for (const program of programs) applyChanges(program, this.now);
-      const next = Math.min(
-        reach,
-        ...programs.map(({ changes }) => changes[0]?.micros ?? Infinity),
-      );
-      bench = solve((next - this.now) / 1e6);
-      this.now = next;
+      for (const program of programs) this.apply(program, chips);
+      const stop = Math.min(reach, ...programs.map(program => stopBefore(reach, program, chips)));
+      bench = solve((stop - this.now) / 1e6);
+      this.now = stop;
     }
     if (!bench) return;
-    this.bench = bench;
     // Another program can change a pin at any time.
     const isChanging = bench.isChanging || this.running.size > 1;
     for (const [id, { controller, link, applied }] of this.running) {
@@ -169,12 +178,42 @@ export class Programs {
     }
   }
 
-  private deliver({ id, controller, link }: Program) {
+  /** Lets the circuit and the chips have everything that the program did up to now. */
+  private apply(program: Program, chips: Chips) {
+    const { id, controller, changes, legs } = program;
+    const pins = { ...program.pins };
+    const hear = (signal: Signal) => {
+      const note = chips.hear(id, signal, pins);
+      if (note) this.onNote(id, note);
+    };
+    for (; (changes[program.next]?.micros ?? Infinity) <= this.now; program.next++) {
+      const change = changes[program.next]!;
+      program.applied++;
+      if ('bytes' in change) {
+        const { sck, mosi, bytes } = change;
+        hear({ clock: legs.get(sck)!, data: legs.get(mosi)!, bytes });
+        continue;
+      }
+      const { gpio, state } = change;
+      const leg = legs.get(gpio);
+      if (leg) {
+        pins[leg] = state;
+        hear({ leg });
+      }
+      if (gpio === controller.led.gpio) pins.LED = ledState(controller, state);
+    }
+    program.pins = pins;
+    if (program.next < changes.length) return;
+    program.changes = [];
+    program.next = 0;
+  }
+
+  private deliver({ id, legs, link }: Program, chips: Chips) {
     const message = link.takeMessage();
     if (!message) return;
     const { sda, scl } = message;
-    const legs = { sda: legOf(controller, sda)!, scl: legOf(controller, scl)! };
-    const { answer, note } = this.bench!.deliver(id, { ...message, ...legs });
+    const wires = { sda: legs.get(sda)!, scl: legs.get(scl)! };
+    const { answer, note } = chips.deliver(id, { ...message, ...wires });
     link.reply(answer);
     if (note) this.onNote(id, note);
   }
@@ -210,19 +249,21 @@ export class Programs {
   }
 }
 
-const legOf = ({ gpio }: ControllerDef, pin: number) =>
-  Object.keys(gpio).find(leg => gpio[leg] === pin);
-
-function applyChanges(program: Program, now: number) {
-  const { controller, changes } = program;
-  while (changes.length && changes[0]!.micros <= now) {
-    const { gpio, state } = changes.shift()!;
-    program.applied++;
-    const leg = legOf(controller, gpio);
-    if (leg) program.pins = { ...program.pins, [leg]: state };
-    if (gpio === controller.led.gpio)
-      program.pins = { ...program.pins, LED: ledState(controller, state) };
+/**
+ * The next moment at which the circuit has to be solved for this program. A screen gets thousands of
+ * short pulses in a frame that nothing else notices, so those are passed on together.
+ */
+function stopBefore(reach: number, program: Program, chips: Chips): number {
+  const { id, changes, legs } = program;
+  let last = reach;
+  for (let i = program.next; (changes[i]?.micros ?? Infinity) < reach; i++) {
+    const change = changes[i]!;
+    last = change.micros;
+    if ('bytes' in change) continue;
+    const leg = legs.get(change.gpio);
+    if (!leg || !chips.isQuiet(id, leg)) return last;
   }
+  return last;
 }
 
 /** The light on the board can work the other way round: on at LOW. Here, high always means lit. */

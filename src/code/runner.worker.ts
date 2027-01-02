@@ -42,6 +42,10 @@ onmessage = async ({ data }: MessageEvent<RunnerStart>) => {
       bytesAt(to, answerLength).set(answer);
       return 0;
     },
+    spiPins: (sck: number, miso: number, mosi: number, isStarted: number) =>
+      api.spiPins(sck, miso, mosi, !!isStarted),
+    spi: (sck: number, mosi: number, clock: number, from: number, length: number) =>
+      api.spi(sck, mosi, clock, bytesAt(from, length)),
     notSimulated: (from: number, length: number) =>
       api.notSimulated(new TextDecoder().decode(bytesAt(from, length))),
     random: () => crypto.getRandomValues(new Uint32Array(1))[0]!,

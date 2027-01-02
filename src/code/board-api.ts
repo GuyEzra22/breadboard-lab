@@ -15,10 +15,13 @@ const NO_ANSWER = 2;
 const OTHER_ERROR = 4;
 /** On the two wires, each byte takes one more bit: the chip's OK. */
 const BITS_PER_BYTE = 9;
+/** The fastest that the chip can send over SPI, in bits a second. */
+const MAX_SPI_CLOCK = 80e6;
 
 const WHY_NO_OUTPUT = {
   dimmed: 'analogWrite is using the pin',
   wire: 'Wire is using the pin',
+  spi: 'SPI is using the pin',
   measured: 'the pin isn’t an output',
 };
 
@@ -55,7 +58,7 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
   }
 
   /** What the code last did with a pin: a mode of pinMode, or something that took the pin over. */
-  const uses = new Map<number, number | 'dimmed' | 'measured' | 'wire'>();
+  const uses = new Map<number, number | 'dimmed' | 'measured' | 'wire' | 'spi'>();
   const levels = new Map<number, 'high' | 'low'>();
   const driven = new Map<number, PinState>();
   const has = (pin: number, bit: number) => {
@@ -105,6 +108,18 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
     }
     const volts = voltsOn(pin, call) ?? Math.random() * analog.fullVolts;
     return Math.min(analog.fullVolts, Math.max(0, volts));
+  }
+
+  /** Says it when a pin that Wire or SPI needs got another job from the code. */
+  function isTaken(pins: number[], by: 'wire' | 'spi'): boolean {
+    const taken = pins.find(pin => uses.get(pin) !== by);
+    if (taken === undefined) return false;
+    passTime();
+    if (legs.has(taken))
+      sayOnce(
+        `${by === 'wire' ? 'Wire' : 'SPI'} can’t use ${nameOf(taken)} any more, because your code gave this pin another job. Take out the pinMode or the other call for ${nameOf(taken)}.`,
+      );
+    return true;
   }
 
   return {
@@ -176,21 +191,30 @@ export function boardApi(link: Link, controller: ControllerDef, note: (text: str
     },
     /** Gives the chip's answer, or one of Wire's error numbers. */
     i2c(message: Message, clock: number): Uint8Array | number {
-      const taken = [message.sda, message.scl].find(pin => uses.get(pin) !== 'wire');
-      if (taken !== undefined) {
-        passTime();
-        if (legs.has(taken))
-          sayOnce(
-            `Wire can’t use ${nameOf(taken)} any more, because your code gave this pin another job. Take out the pinMode or the other call for ${nameOf(taken)}.`,
-          );
-        return OTHER_ERROR;
-      }
+      if (isTaken([message.sda, message.scl], 'wire')) return OTHER_ERROR;
       const { bytes, answerLength } = message;
       // Each direction starts with the address.
       const sent = bytes.length || !answerLength ? 1 + bytes.length : 0;
       const read = answerLength ? 1 + answerLength : 0;
       passTime(Math.ceil(((sent + read) * BITS_PER_BYTE * 1e6) / clock));
       return link.send(message, now) ?? NO_ANSWER;
+    },
+    /** Gives pins to SPI, or takes them back. A pin below 0 isn't used. */
+    spiPins(sck: number, miso: number, mosi: number, isStarted: boolean) {
+      passTime();
+      for (const pin of [sck, miso, mosi]) {
+        if (pin < 0 || !check(pin)) continue;
+        drive(pin, isStarted && pin !== miso ? 'low' : 'input');
+        if (isStarted) uses.set(pin, 'spi');
+        else uses.delete(pin);
+      }
+    },
+    /** Sends bytes, and goes on without an answer. */
+    spi(sck: number, mosi: number, clock: number, bytes: Uint8Array) {
+      if (isTaken([sck, mosi], 'spi')) return;
+      const speed = Math.min(MAX_SPI_CLOCK, Math.max(1, clock));
+      passTime(Math.ceil((bytes.length * 8 * 1e6) / speed));
+      link.sendOut({ micros: now, sck, mosi, bytes });
     },
     notSimulated(name: string) {
       passTime();

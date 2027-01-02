@@ -26,7 +26,7 @@ export function start(items: Item[]) {
   const notes: string[] = [];
   let api!: ReturnType<typeof boardApi>;
   let sim!: Simulation;
-  const bench = { items, turn: FLAT as Turn, pressed, serial, notes, programs };
+  const bench = { items, turn: FLAT as Turn, pressed, serial, notes, programs, steps: 0 };
   programs.onNote = (_, text) => notes.push(text);
   programs.onText = (_, text) => serial.add(text);
   programs.start('xiao', controller!, link => {
@@ -35,15 +35,17 @@ export function start(items: Item[]) {
   });
   const frame = () => {
     const average = new Average();
-    programs.pass(FRAME, seconds => {
+    const solve = (seconds: number) => {
       const step = timeline.next(
         bench.items,
         { pressed, turn: bench.turn, pins: programs.pins },
         seconds,
       );
       average.add(step, seconds);
-      return benchOf(step, timeline);
-    });
+      bench.steps++;
+      return benchOf(step);
+    };
+    programs.pass(FRAME, solve, timeline);
     sim = average.result() ?? sim;
   };
   vi.spyOn(Atomics, 'wait').mockImplementation(() => {

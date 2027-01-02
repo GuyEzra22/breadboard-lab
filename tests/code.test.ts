@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { arduinoDoc } from '../src/code/arduino-docs';
 import { readCompletions, readSignatures } from '../src/code/analyze';
 import { Link } from '../src/code/link';
-import { Programs } from '../src/code/programs';
+import { Programs, type Chips } from '../src/code/programs';
 import { readFailure, readProblems } from '../src/code/problems';
 import { fileNameProblem, pinsHeader, readSketch, toCpp } from '../src/code/sketch';
 import { symbolsOf } from '../src/code/symbols';
@@ -187,6 +187,11 @@ void blink(int times) {
 
 describe('the shared clock', () => {
   const FRAME = 0.016;
+  const noChips: Chips = {
+    deliver: () => ({ answer: null }),
+    hear: () => undefined,
+    isQuiet: () => false,
+  };
   /** Runs the bench, with a program that the test plays itself. */
   function bench() {
     let clock = 0;
@@ -202,10 +207,11 @@ describe('the shared clock', () => {
     const pass = () => {
       const stretches: [seconds: number, d0: PinState | undefined][] = [];
       clock += FRAME * 1000;
-      programs.pass(FRAME, seconds => {
+      const solve = (seconds: number) => {
         stretches.push([Number(seconds.toFixed(6)), programs.pins.get('xiao')!.D0]);
-        return { phases: [], isChanging: false, deliver: () => ({ answer: null }) };
-      });
+        return { phases: [], isChanging: false };
+      };
+      programs.pass(FRAME, solve, noChips);
       return stretches;
     };
     return { programs, link, pass, stopped: () => isStopped };
@@ -253,11 +259,12 @@ describe('the shared clock', () => {
     for (let i = 1; i <= 2000; i++)
       link.write({ micros: i, gpio: 1, state: i % 2 ? 'high' : 'low' });
     vi.spyOn(Atomics, 'wait').mockImplementationOnce(() => {
-      programs.pass(FRAME, () => {
+      const solve = () => {
         solved++;
         clock += 0.3;
-        return { phases: [], isChanging: false, deliver: () => ({ answer: null }) };
-      });
+        return { phases: [], isChanging: false };
+      };
+      programs.pass(FRAME, solve, noChips);
       link.answer();
       return 'ok';
     });
@@ -272,5 +279,15 @@ describe('the shared clock', () => {
     expect(stopped()).toBe(true);
     expect(programs.isRunning).toBe(false);
     expect(programs.pins.size).toBe(0);
+  });
+  it('goes on at its own pace while no program runs', () => {
+    const programs = new Programs(() => 0);
+    const stretches: number[] = [];
+    const solve = (seconds: number) => {
+      stretches.push(seconds);
+      return { phases: [], isChanging: false };
+    };
+    programs.pass(FRAME, solve, noChips);
+    expect(stretches).toEqual([FRAME]);
   });
 });

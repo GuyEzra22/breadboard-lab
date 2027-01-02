@@ -216,3 +216,92 @@ void loop() {
   delay(200);
 }
 `;
+
+export const HELLO_SCREEN = `// Draws text and shapes on the color screen.
+
+// A library: code from others that knows
+// how to talk to this screen.
+#include <Adafruit_ST7789.h>
+
+// The pins for CS, DC and RST.
+Adafruit_ST7789 screen(D1, D2, D3);
+
+void setup() {
+  // The screen is 240 dots wide and 320 high.
+  screen.init(240, 320);
+  screen.fillScreen(ST77XX_BLACK);
+
+  // The place is always: from the left, from the top.
+  screen.setCursor(30, 40);
+  screen.setTextSize(3);
+  screen.setTextColor(ST77XX_YELLOW);
+  screen.print("Hello you!");
+
+  // Corner, width, height, color.
+  screen.fillRect(30, 100, 60, 60, ST77XX_RED);
+  // Middle, size, color.
+  screen.fillCircle(180, 130, 30, ST77XX_BLUE);
+  screen.drawLine(30, 190, 210, 190, ST77XX_GREEN);
+}
+
+void loop() {
+  // Count the seconds since the start.
+  screen.setCursor(30, 220);
+  screen.setTextSize(6);
+  // The second color wipes out the old number.
+  screen.setTextColor(ST77XX_WHITE, ST77XX_BLACK);
+  screen.print(millis() / 1000);
+  delay(100);
+}
+`;
+
+export const BUBBLE = `// A bubble level, like the one on a builder's tool.
+// Pick up the board and try to keep it green.
+
+#include <Adafruit_MPU6050.h>
+#include <Adafruit_ST7789.h>
+
+Adafruit_MPU6050 sensor;
+// The pins for CS, DC and RST.
+Adafruit_ST7789 screen(D1, D2, D3);
+
+const int SIZE = 16;  // of the bubble
+
+// Where the bubble is now.
+int x = 120;
+int y = 160;
+
+void setup() {
+  screen.init(240, 320);
+  screen.fillScreen(ST77XX_BLACK);
+
+  if (!sensor.begin()) {
+    screen.setTextSize(2);
+    screen.print("Check the wires of the sensor.");
+    while (true) delay(100);  // stop here
+  }
+}
+
+void loop() {
+  sensors_event_t pull, turn, temp;
+  sensor.getEvent(&pull, &turn, &temp);
+
+  // A bubble goes to the side that is up.
+  // constrain keeps it on the screen.
+  int newX = 120 - pull.acceleration.y * 20;
+  int newY = 160 - pull.acceleration.x * 20;
+  newX = constrain(newX, SIZE, 239 - SIZE);
+  newY = constrain(newY, SIZE, 319 - SIZE);
+
+  // Wipe out the old bubble, then draw the new one.
+  if (newX != x || newY != y) {
+    screen.fillCircle(x, y, SIZE, ST77XX_BLACK);
+    x = newX;
+    y = newY;
+  }
+  bool isLevel = abs(x - 120) < 6 && abs(y - 160) < 6;
+  screen.fillCircle(x, y, SIZE, isLevel ? ST77XX_GREEN : ST77XX_ORANGE);
+  screen.drawCircle(120, 160, SIZE + 8, ST77XX_WHITE);
+  delay(20);
+}
+`;
