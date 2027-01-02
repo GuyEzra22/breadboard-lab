@@ -35,6 +35,10 @@ You can add your own resistors, LEDs and capacitors in the app, and they are sim
 | `npm run format` | Formats all files                             |
 | `npm run build`  | Builds the app into `dist/`                   |
 
+## Putting it online
+
+The app is only files, with no server or database behind it. To put it on [Vercel](https://vercel.com), import this repository there and keep the settings it suggests. `vercel.json` holds the headers the app needs, and another host has to send the same ones. Circuits are saved per address, so the ones from your own computer have to be exported and imported.
+
 ## Where things are
 
 | Folder       | What it holds                                                                                                                  |
@@ -45,6 +49,7 @@ You can add your own resistors, LEDs and capacitors in the app, and they are sim
 | `src/code/`  | Compiles and runs the code for the XIAO. `core/` holds the Arduino functions it can use, and `libraries/` what it can include. |
 | `src/view/`  | The 3D scene. Part shapes are in `shapes/`.                                                                                    |
 | `src/ui/`    | Everything around the 3D scene. `tools/` has what the mouse does, and `ide/` the code editor.                                  |
+| `build/`     | What `npm run build` adds: the packed compiler, the compiled libraries and the licenses.                                       |
 | `tests/`     | Unit tests.                                                                                                                    |
 | `docs/adr/`  | Why the big decisions were made. The project's words are explained in [GLOSSARY.md](GLOSSARY.md).                              |
 

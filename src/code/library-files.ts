@@ -41,6 +41,8 @@ export function librariesFor(files: Files): Library[] {
   Object.values(files).forEach(look);
   return [...found].sort((a, b) => a.name.localeCompare(b.name));
 }
+export const allLibraries = () => [...libraries.values()];
+
 /** A library, together with those that it includes itself. */
 export const withItsOwn = (library: Library): Library[] => [
   ...new Set([library, ...librariesFor(library.files)]),

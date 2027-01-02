@@ -33,6 +33,8 @@ A part that waits for its phase has `comingIn` in its file.
 - In code, "board" is the breadboard. A part that runs sketches is a `controller`. `src/code/core/` keeps the names and values of Espressif's Arduino core 3.
 - `src/code/libraries/Adafruit_*` are copies. Leave them as they are, so that a sketch works the same on the real board. Skip them in code reviews: read them only to see how our code is called, and report nothing in them.
 - `window.bblText` (dev only) is the open text editor.
+- The production build differs from `npm run dev`: the compiler is packed and the libraries are compiled ahead (ADR 0016). After a change in `src/code` or `build/`, also try `npm run build` and `npx vite preview`.
+- Every file in `src/parts/kit`, `src/view/shapes` and `src/sim/models` counts as a part, a shape or a model. What two of them share lives one folder up, like `module-board.ts`.
 - Units in the code are hole pitches: 1 = 2.54 mm. x runs along the board, z points to the front.
 - `window.bbl` (dev only) holds `app`, `scene` and `act` for browser checks. `bbl.scene.screenOf('a15')` gives a hole's place on the screen.
 

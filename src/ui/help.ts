@@ -20,6 +20,10 @@ const KEYS: [key: string, does: string][] = [
   ['Ctrl K', 'Find anything'],
 ];
 
+/** The file only exists once the app is built. */
+const licensesLink = () =>
+  el('a', { href: '/licenses.txt', target: '_blank', textContent: 'Licenses' });
+
 /** Returns a function that opens the help window. */
 export function help(app: App, startGuide: () => void) {
   const dialog = $<HTMLDialogElement>('helpbox');
@@ -76,6 +80,7 @@ export function help(app: App, startGuide: () => void) {
             startGuide();
           },
         }),
+        ...(import.meta.env.PROD ? [licensesLink()] : []),
       ),
     );
     dialog.showModal();

@@ -1,7 +1,7 @@
 // The way to the compiler, and what every call to it has in common.
 import type { Tree } from '@yowasp/clang';
 import type { ControllerDef } from '../parts/types';
-import type { ClangJob, ClangResult } from './compiler.worker';
+import type { ClangJob, ClangResult } from './run-clang';
 import type { Library } from './library-files';
 import header from './core/Arduino.h?raw';
 import core from './core/arduino.cpp?raw';
