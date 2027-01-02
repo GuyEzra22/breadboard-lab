@@ -280,6 +280,18 @@ describe('the shared clock', () => {
     expect(programs.isRunning).toBe(false);
     expect(programs.pins.size).toBe(0);
   });
+  it('forgets the changes that the circuit has', () => {
+    const { programs, link, pass } = bench();
+    for (let micros = 0; micros < 1e6; micros += 500) {
+      link.write({ micros, gpio: 1, state: (micros / 500) % 2 ? 'high' : 'low' });
+      // It is always some milliseconds ahead, as a real one.
+      if (micros % 16000 === 0 && micros > 32000) {
+        promise(link, micros);
+        pass();
+      }
+    }
+    expect(programs['running'].get('xiao')!.changes.length).toBeLessThan(500);
+  });
   it('goes on at its own pace while no program runs', () => {
     const programs = new Programs(() => 0);
     const stretches: number[] = [];

@@ -203,8 +203,9 @@ export class Programs {
       if (gpio === controller.led.gpio) pins.LED = ledState(controller, state);
     }
     program.pins = pins;
-    if (program.next < changes.length) return;
-    program.changes = [];
+    // A busy program is always ahead, so there are always some left. Copying them each time would be slow.
+    if (program.next < changes.length / 2) return;
+    program.changes = changes.slice(program.next);
     program.next = 0;
   }
 

@@ -24,6 +24,10 @@ interface Line {
   /** The bits of a byte that is still coming in, with a 1 in front. */
   bits: number;
   wasHigh: boolean;
+  /** Half a byte is lost when this changes. */
+  listener?: object;
+  /** True when its GND is joined to the GND of the board. */
+  hasGround: boolean;
 }
 
 /** All chips that one board can send to. */
@@ -31,29 +35,50 @@ export class SpiBus {
   private lines: Line[] = [];
   /** Legs of the board that only such chips are joined to. */
   private quiet = new Set<string>();
+  private parts: SimPart[];
+  private board?: SimPart;
   private nodeOf: (end: string) => string;
   private moment?: Moment;
   /** What is always wrong with the wires, by the legs that code sends over. */
   private wrongWires = new Map<string, string>();
 
-  constructor(items: Item[], find: FindPart, split: boolean, from: string) {
+  constructor(
+    private items: Item[],
+    private find: FindPart,
+    private split: boolean,
+    from: string,
+  ) {
     const parts = simParts(items, find, {});
+    this.parts = parts;
     this.nodeOf = nodeFinder(parts, items, find, split);
-    for (const part of parts) {
-      const chip = part.model.spi;
-      if (chip) this.lines.push({ part, chip, wiredTo: new Map(), bits: 1, wasHigh: false });
-    }
-    const board = parts.find(({ item }) => item.id === from);
-    if (!board || !this.lines.length) return;
-    for (const leg of Object.keys(board.def.controller?.gpio ?? {}))
-      this.follow(leg, board, parts, new Set(trace(items, find, holeOf(board, leg), split).strips));
+    this.board = parts.find(({ item }) => item.id === from);
+    const chips = parts.flatMap(part => (part.model.spi ? [{ part, chip: part.model.spi }] : []));
+    if (!this.board || !chips.length) return;
+    const isOnGround = this.wireOf('GND');
+    this.lines = chips.map(({ part, chip }) => ({
+      part,
+      chip,
+      wiredTo: new Map(),
+      bits: 1,
+      wasHigh: false,
+      hasGround: isOnGround(part, 'GND'),
+    }));
+    for (const leg of Object.keys(this.board.def.controller?.gpio ?? {}))
+      this.follow(leg, this.board, parts);
+  }
+
+  /** Tells which legs of other parts are joined to this leg of the board. */
+  private wireOf(leg: string): (part: SimPart, id: string) => boolean {
+    const { items, find, split, board } = this;
+    const strips = new Set(board && trace(items, find, holeOf(board, leg), split).strips);
+    return ({ input }, id) => strips.has(this.nodeOf(input.leg(id)));
   }
 
   /** Finds out what is on the wire of one leg. */
-  private follow(leg: string, board: SimPart, parts: SimPart[], strips: Set<string>) {
-    const isOnWire = ({ input }: SimPart, id: string) => strips.has(this.nodeOf(input.leg(id)));
+  private follow(leg: string, board: SimPart, parts: SimPart[]) {
+    const isOnWire = this.wireOf(leg);
     for (const { part, chip, wiredTo } of this.lines)
-      for (const id of legsOf(chip)) if (isOnWire(part, id)) wiredTo.set(id, leg);
+      for (const id of [...legsOf(chip), chip.reset]) if (isOnWire(part, id)) wiredTo.set(id, leg);
 
     const others = parts.flatMap(part =>
       part.model.conductor
@@ -80,7 +105,12 @@ export class SpiBus {
   private goTo(moment: Moment) {
     if (moment === this.moment) return;
     this.moment = moment;
-    for (const line of this.lines) line.part = remind([line.part], moment.memories)[0]!;
+    for (const line of this.lines) {
+      line.part = remind([line.part], moment.memories)[0]!;
+      const listener = line.chip.listener(line.part.input);
+      if (listener !== line.listener) line.bits = 1;
+      line.listener = listener;
+    }
   }
 
   private hearBytes(
@@ -93,13 +123,11 @@ export class SpiBus {
     if (!wired.length) return this.wrongWire(clock, data);
     const selected = wired.filter(line => this.isHigh(line, line.chip.select, pins) === false);
     if (!selected.length) return this.whyNotSelected(wired[0]!, pins);
-    for (const line of selected) {
-      const note = this.pass(line, bytes, pins);
-      if (note) return note;
-    }
+    return selected.map(line => this.pass(line, bytes, pins)).find(Boolean);
   }
 
   private hearLeg(leg: string, pins: PinStates): string | undefined {
+    let note: string | undefined;
     for (const line of this.lines) {
       const { chip, wiredTo } = line;
       if (wiredTo.get(chip.select) === leg) line.bits = 1;
@@ -113,16 +141,27 @@ export class SpiBus {
       if (line.bits < 256) continue;
       const byte = Uint8Array.of(line.bits);
       line.bits = 1;
-      const note = this.pass(line, byte, pins);
-      if (note) return note;
+      note = this.pass(line, byte, pins) ?? note;
     }
+    return note;
   }
 
   private pass(line: Line, bytes: Uint8Array, pins: PinStates): string | undefined {
     const { chip, part } = line;
     const loose = chip.others.find(leg => this.isHigh(line, leg, pins) === undefined);
     if (loose) return looseLeg(line, loose);
-    return chip.receive(part.input, bytes, leg => !!this.isHigh(line, leg, pins));
+    const problem = chip.receive(part.input, bytes, leg => !!this.isHigh(line, leg, pins));
+    return problem ?? this.whyNotForReal(line, pins);
+  }
+
+  /** What the app lets pass, but a real chip may not. */
+  private whyNotForReal(line: Line, pins: PinStates): string | undefined {
+    const { name } = line.part.input;
+    const onlyHere = 'It works here, but a real one may stay dark.';
+    if (!line.hasGround)
+      return `The GND of the ${name} isn’t joined to the GND of the ${this.board!.input.name}. ${onlyHere} Connect the two with a wire.`;
+    const { reset } = line.chip;
+    if (this.isHigh(line, reset, pins) === undefined) return `${looseLeg(line, reset)} ${onlyHere}`;
   }
 
   /** Undefined when nothing holds this leg of the chip at HIGH or LOW. */
@@ -150,6 +189,13 @@ export class SpiBus {
     return note;
   }
   private describeWrongWire(clock: string, data: string): string {
+    const [isOnClock, isOnData] = [this.wireOf(clock), this.wireOf(data)];
+    const other = this.parts.find(part => {
+      const legs = part.model.spiNotYet;
+      return legs && isOnClock(part, legs.clock) && isOnData(part, legs.data);
+    });
+    if (other)
+      return `The ${other.input.name} can’t get SPI in this app yet, so nothing happens here. A real one can. To see it work here, send the bits with shiftOut.`;
     const [line] = this.lines;
     if (!line) return 'Your code uses SPI, but no part on the board can listen to it.';
     const { chip, wiredTo, part } = line;
