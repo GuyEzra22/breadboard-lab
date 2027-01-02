@@ -77,7 +77,7 @@ export const FIRST_LIGHT: Step[] = [
 ];
 
 const POWER_SOURCES = ['battery-9v', 'adapter-9v'];
-export type StepState = 'todo' | 'done' | 'backwards';
+type StepState = 'todo' | 'done' | 'backwards';
 
 /**
  * Finds out if a step is done. `lit` is true once an LED has lit up.

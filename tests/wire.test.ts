@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../src/board/circuit';
 import { around, type Direction } from '../src/board/turn';
-import { EXAMPLES } from '../src/board/examples';
 import { librariesFor } from '../src/code/library-files';
-import { partDef } from '../src/parts';
 import { start } from './bench';
+import { exampleItems, wire } from './helpers';
 
 const [SDA, SCL] = [5, 6];
 const CLOCK = 100_000;
@@ -17,15 +16,8 @@ const SENSOR_X: Direction = [0, 0, -1];
 const SENSOR_Y: Direction = [-1, 0, 0];
 const UP: Direction = [0, 1, 0];
 
-const { items } = EXAMPLES.find(({ name }) => name === 'Tilt sensor')!;
+const items = exampleItems('Tilt sensor');
 const without = (...ids: string[]) => items.filter(({ id }) => !ids.includes(id));
-const wire = (from: string, to: string): Item => ({
-  id: `${from}-${to}`,
-  part: 'jumper-wires',
-  holes: [from, to],
-  rot: 0,
-  props: partDef('jumper-wires')!.props ?? {},
-});
 
 function startWire(on: Item[], address = 0x68) {
   const bench = start(on);

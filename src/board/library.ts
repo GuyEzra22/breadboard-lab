@@ -10,7 +10,7 @@ export interface Entry {
   name: string;
   updated: number;
 }
-export interface LoadedCircuit {
+interface LoadedCircuit {
   circuit: Circuit;
   /** Why some parts were left out. */
   skipped: string[];

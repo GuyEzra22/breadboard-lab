@@ -4,7 +4,7 @@ import type { PinState, PinStates, Reading } from './model';
 import type { Flow, Simulation } from './simulate';
 
 /** A part of the time in which every dimmed pin stays as it is. */
-export interface Phase {
+interface Phase {
   /** From 0 to 1: how far the switching has got. A pin is high until this reaches its share. */
   phase: number;
   /** How much of the time it takes. */

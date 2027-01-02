@@ -1,7 +1,7 @@
 // The buttons around the 3D view.
 import { EXAMPLES } from '../board/examples';
-import { partDef } from '../parts';
-import type { ViewName } from '../view/scene';
+import { partDef, PARTS } from '../parts';
+import type { ViewName } from '../view/shots';
 import type { App } from './app';
 import type { Circuits } from './circuits';
 import type { Coach } from './coach';
@@ -46,8 +46,9 @@ export function toolbar(app: App, act: Interaction, circuits: Circuits, guide: C
         app.showCode(app.codeOf ? null : board.id);
         return;
       }
-      app.select({ type: 'part', id: 'xiao-esp32s3' });
-      toast('Code needs a board to run on. Place the XIAO first, then click Code again.', 7000);
+      const { id, name } = PARTS.find(({ controller }) => controller)!;
+      app.select({ type: 'part', id });
+      toast(`Code needs a board to run on. Place the ${name} first, then click Code again.`, 7000);
     },
   };
 

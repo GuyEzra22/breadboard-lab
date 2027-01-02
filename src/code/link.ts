@@ -2,7 +2,7 @@
 // it waits, so the two can't send each other messages. All times are in microseconds on the bench's clock.
 import type { PinState } from '../sim/model';
 
-export interface PinChange {
+interface PinChange {
   micros: number;
   gpio: number;
   /** Undefined when the program lets go of the pin. */
@@ -10,7 +10,7 @@ export interface PinChange {
 }
 
 /** Bytes that the program sends out over a clock and a data pin (SPI), without waiting for an answer. */
-export interface Sending {
+interface Sending {
   micros: number;
   sck: number;
   mosi: number;
@@ -20,7 +20,7 @@ export interface Sending {
 export type Change = PinChange | Sending;
 
 /** What the bench knows about the pins, for a program that reads them. */
-export interface PinVolts {
+interface PinVolts {
   /** For each part of the round of a dimmed pin. When nothing is dimmed, there is only one. */
   phases: {
     /** From 0 to 1: when in the round it starts. */
@@ -76,7 +76,7 @@ const CELLS = FETCHED + 1;
 const TEXT_ROOM = 65536;
 const POST_ROOM = 262_144;
 /** The most bytes in one message, and in its answer. */
-export const MESSAGE_ROOM = 4096;
+const MESSAGE_ROOM = 4096;
 
 const LOOSE = -(2n ** 62n);
 /** The voltages of a circuit that changes by itself may be this old, in microseconds. */

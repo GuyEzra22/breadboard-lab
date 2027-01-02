@@ -7,7 +7,7 @@ export interface Hole extends Point {
 }
 
 export const COLUMNS = 63;
-export const RAIL_HOLES = 50;
+const RAIL_HOLES = 50;
 
 /** z position of each lettered row. Row a is nearest the front. */
 export const ROW_Z: Record<string, number> = {
@@ -27,7 +27,7 @@ export const RAIL_Z: Record<string, number> = { 'F+': 8.5, 'F-': 9.5, 'B-': -8.5
 
 export const columnX = (column: number) => column - 32;
 /** Rail holes come in groups of 5 with a gap of one hole between groups. */
-export const railX = (index: number) => -30 + index + Math.floor((index - 1) / 5);
+const railX = (index: number) => -30 + index + Math.floor((index - 1) / 5);
 
 export const HOLES: readonly Hole[] = [
   ...Array.from({ length: COLUMNS }, (_, i) => i + 1).flatMap(column =>

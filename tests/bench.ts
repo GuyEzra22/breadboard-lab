@@ -3,13 +3,12 @@ import { vi } from 'vitest';
 import type { Item } from '../src/board/circuit';
 import { boardApi } from '../src/code/board-api';
 import { FLAT, type Turn } from '../src/board/turn';
-import { Programs } from '../src/code/programs';
+import { benchOf, Programs } from '../src/code/programs';
 import { SerialLog } from '../src/code/serial-log';
 import { partDef } from '../src/parts';
 import { Average } from '../src/sim/average';
 import type { Simulation } from '../src/sim/simulate';
 import { Timeline } from '../src/sim/timeline';
-import { benchOf } from '../src/ui/app';
 
 const FRAME = 1 / 60;
 const { controller } = partDef('xiao-esp32s3')!;

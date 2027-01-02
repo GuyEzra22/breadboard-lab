@@ -1,13 +1,6 @@
+import { chipVolts, powerWarnings, regulator, SUPPLY } from '../module-board';
 import { Screen } from '../screen';
-import {
-  voltsAcross,
-  voltsText,
-  type Answers,
-  type Memory,
-  type Model,
-  type ModelWarning,
-  type PartInput,
-} from '../model';
+import { voltsAcross, type Memory, type Model, type PartInput } from '../model';
 
 // The chip: ST7789VW datasheet, version 1.0.
 const MIN_CHIP_VOLTS = 2.4;
@@ -20,32 +13,16 @@ const CHIP_OHMS = 3.3 / 0.008;
 /** A guide for this screen measured about 60 mA for the light behind it. */
 const LIGHT_AMPS = 0.06;
 const LIGHT_OHMS = 3.3 / LIGHT_AMPS;
-/** The maker says 3V to 5V. */
-const MAX_VOLTS = 5.5;
-// The maker doesn't say which regulator is on the board. These are typical for one this small.
-const DROPOUT_VOLTS = 0.1;
+/** Typical for a regulator this small. The maker doesn't say which one it is. */
 const LIMIT_AMPS = 0.25;
-const IDLE_AMPS = 1e-5;
 
 const screenOf = ({ memory }: PartInput) => memory.screen as Screen | undefined;
-const chipVolts = (part: PartInput, answers: Pick<Answers, 'volts'>) =>
-  voltsAcross(part, answers, '#3V3', 'GND') ?? 0;
 
 const model: Model = {
   elements(part) {
-    const [supply, ground] = [part.leg('#3V3'), part.leg('GND')];
+    const [supply, ground] = [part.leg(SUPPLY), part.leg('GND')];
     return [
-      {
-        id: 'regulator',
-        kind: 'regulator',
-        input: part.leg('VCC'),
-        output: supply,
-        ground,
-        volts: 3.3,
-        dropout: DROPOUT_VOLTS,
-        limit: LIMIT_AMPS,
-        idle: IDLE_AMPS,
-      },
+      regulator(part, LIMIT_AMPS),
       { id: 'chip', kind: 'resistor', a: supply, b: ground, ohms: CHIP_OHMS },
       { id: 'light', kind: 'resistor', a: supply, b: ground, ohms: LIGHT_OHMS },
     ];
@@ -93,35 +70,12 @@ const model: Model = {
       text: describe(part, picture),
     };
   },
-  warnings(part, answers) {
-    const volts = voltsAcross(part, answers, 'VCC', 'GND') ?? 0;
-    const warnings: ModelWarning[] = [];
-    if (volts > MAX_VOLTS)
-      warnings.push({
-        id: 'too-high',
-        level: 'danger',
-        title: 'Too much voltage for the screen',
-        text: `It gets ${voltsText(volts)}. Use the 3V3 pin of your board.`,
-      });
-    if (volts < -0.5)
-      warnings.push({
-        id: 'swapped',
-        level: 'danger',
-        title: 'The power of the screen is backwards',
-        text: 'A real one gets hot and breaks. VCC goes to + and GND goes to −.',
-      });
-    const tooHigh = ['SCL', 'SDA', 'RST', 'DC', 'CS'].filter(
-      leg => (voltsAcross(part, answers, leg, 'GND') ?? 0) > MAX_LEG_VOLTS,
-    );
-    if (tooHigh.length)
-      warnings.push({
-        id: 'leg',
-        level: 'danger',
-        title: `Too much voltage on ${tooHigh.join(' and ')} of the screen`,
-        text: 'These legs are made for 3.3V. Only VCC can take 5V.',
-      });
-    return warnings;
-  },
+  warnings: (part, answers) =>
+    powerWarnings(part, answers, {
+      name: 'the screen',
+      legs: ['SCL', 'SDA', 'RST', 'DC', 'CS'],
+      maxVolts: MAX_LEG_VOLTS,
+    }),
 };
 export default model;
 

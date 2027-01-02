@@ -99,7 +99,7 @@ export type ModelWarning = Omit<Warning, 'items' | 'explains'> & {
 };
 
 /** For a chip that code can talk to over two wires: SDA carries the bits, and SCL says when to look. */
-export interface I2cChip {
+interface I2cChip {
   /** Its legs for these wires. */
   sda: string;
   scl: string;

@@ -5,7 +5,7 @@ import { add, H, V } from './build';
 import type { CameraRig } from './camera';
 import { glide, isStill } from './motion';
 
-export type Axis = 'x' | 'y' | 'z';
+type Axis = 'x' | 'y' | 'z';
 /** What the mouse holds: a ring at some point, or the board itself, which can turn any way. */
 export type Grip = { axis: Axis; at: THREE.Vector3 } | 'board';
 

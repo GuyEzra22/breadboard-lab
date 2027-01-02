@@ -1,28 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/board/circuit';
-import { EXAMPLES, MODULE_HOLES } from '../src/board/examples';
+import { MODULE_HOLES } from '../src/board/examples';
 import { partDef } from '../src/parts';
 import { simulate, type Simulation } from '../src/sim/simulate';
 import { solve, type Element } from '../src/sim/solver';
 import { Timeline } from '../src/sim/timeline';
 import { whyDark } from '../src/sim/why-dark';
+import { change, exampleItems, place, wire } from './helpers';
 
-const I = (id: string, part: string, holes: string[], props: Item['props'] = {}): Item => ({
-  id,
-  part,
-  holes,
-  rot: 0,
-  props: { ...partDef(part)!.props, ...props },
-});
-const wire = (id: string, from: string, to: string) => I(id, 'jumper-wires', [from, to]);
 const power = [
-  I('module', 'power-module', MODULE_HOLES, { on: true }),
-  I('battery', 'battery-9v', ['@module.in+', '@module.in-']),
+  place('module', 'power-module', MODULE_HOLES, { on: true }),
+  place('battery', 'battery-9v', ['@module.in+', '@module.in-']),
 ];
-const exampleItems = (name: string) => EXAMPLES.find(example => example.name === name)!.items;
 const without = (items: Item[], ...ids: string[]) => items.filter(({ id }) => !ids.includes(id));
-const swap = (items: Item[], id: string, changes: Partial<Item>) =>
-  items.map(item => (item.id === id ? { ...item, ...changes } : item));
 const titles = (sim: Simulation) => sim.warnings.map(({ title }) => title);
 const mA = (sim: Simulation, id: string) => sim.readings.get(id)!.amps * 1000;
 
@@ -40,12 +30,12 @@ describe('the 4N35', () => {
   it('lets as much through as goes into its light, at 10 mA', () => {
     const list = [
       ...power,
-      wire('in', 'F+8', 'a12'),
-      I('limit', 'resistor-330', ['c12', 'c20']),
-      I('chip', 'optocoupler-4n35', ['e20', 'e21', 'e22', 'f22', 'f21', 'f20']),
-      wire('out', 'a21', 'F-20'),
-      wire('collector', 'B+20', 'j21'),
-      wire('emitter', 'j22', 'B-22'),
+      wire('F+8', 'a12', 'in'),
+      place('limit', 'resistor-330', ['c12', 'c20']),
+      place('chip', 'optocoupler-4n35', ['e20', 'e21', 'e22', 'f22', 'f21', 'f20']),
+      wire('a21', 'F-20', 'out'),
+      wire('B+20', 'j21', 'collector'),
+      wire('j22', 'B-22', 'emitter'),
     ];
     const sim = run(list);
     expect(mA(sim, 'limit')).toBeCloseTo(11.4, 0);
@@ -70,11 +60,11 @@ describe('the 4N35', () => {
     expect(dark.amps.get('load')).toBeCloseTo(0, 9);
   });
   it('warns when its light is backwards, or gets too much', () => {
-    const turned = swap(swap(items, 'limit', { holes: ['c12', 'c21'] }), 'light-minus', {
+    const turned = change(change(items, 'limit', { holes: ['c12', 'c21'] }), 'light-minus', {
       holes: ['a20', 'F-20'],
     });
     expect(titles(run(turned, 'button'))).toContain('The light side of the 4N35 is backwards');
-    const bare = swap(items, 'limit', { part: 'jumper-wires' });
+    const bare = change(items, 'limit', { part: 'jumper-wires' });
     expect(titles(run(bare, 'button'))).toContain('Too much current for the light in the 4N35');
   });
   it('has no current in its empty leg 6', () => {
@@ -146,10 +136,10 @@ describe('the 74HC595', () => {
     const { timeline, send, show } = bench();
     send('1');
     show();
-    const off = swap(items, 'enable-wire', { holes: ['j33', 'B+27'] });
+    const off = change(items, 'enable-wire', { holes: ['j33', 'B+27'] });
     expect(lit(timeline.next(off, {}))).toBe('00000000');
     expect(lit(timeline.next(items, {}))).toBe('10000000');
-    timeline.next(swap(items, 'clear-wire', { holes: ['j36', 'B-31'] }), {});
+    timeline.next(change(items, 'clear-wire', { holes: ['j36', 'B-31'] }), {});
     timeline.next(items, {});
     expect(lit(show())).toBe('00000000');
   });
@@ -174,9 +164,13 @@ describe('the 74HC595', () => {
   it('explains an LED between + and an output that shows a 1', () => {
     const led = items.find(({ id }) => id === 'led-A')!;
     const resistor = items.find(({ id }) => id === 'resistor-A')!;
-    const fromPlus = swap(swap(items, 'led-A', { holes: [...led.holes].reverse() }), 'resistor-A', {
-      holes: resistor.holes.map(hole => hole.replace('F-', 'F+')),
-    });
+    const fromPlus = change(
+      change(items, 'led-A', { holes: [...led.holes].reverse() }),
+      'resistor-A',
+      {
+        holes: resistor.holes.map(hole => hole.replace('F-', 'F+')),
+      },
+    );
     const { look, send, show } = bench(fromPlus);
     expect(look().readings.get('led-A')!.light).toBeGreaterThan(0);
     send('1');
@@ -186,20 +180,17 @@ describe('the 74HC595', () => {
     const { holes } = items.find(({ id }) => id === 'signal-A')!;
     const list = [
       ...without(items, 'signal-A'),
-      I('extra', 'push-button', ['e59', 'f59', 'e61', 'f61']),
-      wire('to-button', holes[0]!, 'j59'),
-      wire('from-button', 'a61', holes[1]!),
+      place('extra', 'push-button', ['e59', 'f59', 'e61', 'f61']),
+      wire(holes[0]!, 'j59', 'to-button'),
+      wire('a61', holes[1]!, 'from-button'),
     ];
     const { send, show } = bench(list);
     send('1');
     expect(whyDark(list, partDef, 'led-A', show(), {})).toMatch(/Press the button/);
   });
-  it('explains an LED when all outputs are switched off', () => {
-    const off = swap(items, 'enable-wire', { holes: ['j33', 'B+27'] });
-    expect(whyDark(off, partDef, 'led-A', bench(off).look(), {})).toMatch(/OE \(leg 13\) is at \+/);
-  });
   it('explains an LED that the chip keeps off', () => {
-    const sim = bench().look();
-    expect(whyDark(items, partDef, 'led-A', sim, {})).toMatch(/Send it a 1/);
+    expect(whyDark(items, partDef, 'led-A', bench().look(), {})).toMatch(/Send it a 1/);
+    const off = change(items, 'enable-wire', { holes: ['j33', 'B+27'] });
+    expect(whyDark(off, partDef, 'led-A', bench(off).look(), {})).toMatch(/OE \(leg 13\) is at \+/);
   });
 });

@@ -8,35 +8,25 @@ import type { PartDef, Props } from '../parts/types';
 import type { Flow, Simulation } from '../sim/simulate';
 import { Bench } from './bench';
 import { BoardView } from './board';
-import { boundsOf, H, STRIP_HEIGHT, V } from './build';
-import { CameraRig, type Insets, type Shot } from './camera';
+import { boundsOf, STRIP_HEIGHT, V } from './build';
+import { CameraRig, type Insets } from './camera';
 import { Effects } from './effects';
 import { FlowView, type FlowPath } from './flow';
 import { Ghost, Hologram, type GhostState } from './ghost';
 import { GlowView, type Glow } from './glow';
-import { Hand, HELD_AT, HELD_SIZE, type Grip } from './hand';
+import { Hand, type Grip } from './hand';
 import { LegHandles } from './leg-handles';
 import { Animations, isStill } from './motion';
+import { photograph, type Size } from './photo';
+import { Picker, type MousePosition } from './picker';
 import { PlacedParts, type DrawnPart } from './placed-parts';
 import { routeOf, setLive, type BuildPoint } from './shape';
+import { Shots, type ViewName } from './shots';
 
-export type ViewName = 'home' | 'top' | 'front' | 'side' | 'fit';
-type MousePosition = Pick<PointerEvent, 'clientX' | 'clientY'>;
-
-const POST_REACH_PIXELS = 13;
 /** The middle of the part of a metal pin that sticks out. */
 const POST_MIDDLE = 0.7;
 /** Longest step in one frame, so nothing jumps after a pause. */
 const MAX_FRAME_SECONDS = 0.05;
-/** Where the camera looks from. */
-const DIRECTIONS: Record<ViewName, THREE.Vector3> = {
-  home: V(-0.16, 1, 0.92),
-  fit: V(-0.16, 1, 0.92),
-  top: V(0, 1, 0.001),
-  front: V(0, 0.09, 1),
-  side: V(1, 0.12, 0),
-};
-const BOARD_SURFACE = new THREE.Plane(V(0, 1, 0), -H);
 
 export class SceneView {
   readonly renderer = new THREE.WebGLRenderer({
@@ -44,6 +34,8 @@ export class SceneView {
     powerPreference: 'high-performance',
   });
   readonly board: BoardView;
+  /** Finds what is under the mouse. */
+  readonly picker: Picker;
   showLabels = false;
   /** Called after each drawn frame, for on-screen things that follow the 3D view. */
   onFrame: (() => void) | null = null;
@@ -51,6 +43,7 @@ export class SceneView {
   private scene = new THREE.Scene();
   private bench = new Bench(this.scene);
   private rig: CameraRig;
+  private shots: Shots;
   private effects: Effects;
   private animations = new Animations();
   private parts: PlacedParts;
@@ -60,7 +53,6 @@ export class SceneView {
   private hologram: Hologram;
   private flow = new FlowView();
   private glow = new GlowView();
-  private ray = new THREE.Raycaster();
   private selectedId: string | null = null;
   private secondsAwake = 2;
   /** True while something covers the whole view, so there is nothing to draw. */
@@ -92,10 +84,14 @@ export class SceneView {
     this.hologram = new Hologram(held);
     held.add(this.board.group, this.handles.group, this.flow.mesh, this.glow.group);
     scene.add(held, rings);
+    this.shots = new Shots(this.rig, this.parts, this.hologram);
+    this.picker = new Picker(renderer.domElement, this.rig, this.parts, this.handles, loc =>
+      this.screenOf(loc),
+    );
     this.effects = new Effects(renderer, stage, scene, this.rig.camera);
 
     this.resize();
-    this.rig.jumpTo(this.homeShot());
+    this.rig.jumpTo(this.shots.home(this.isHeld));
     new ResizeObserver(() => this.resize()).observe(stage);
     this.keepAwake();
     let last = performance.now();
@@ -208,8 +204,7 @@ export class SceneView {
   }
   /** What the mouse can turn the held board by. */
   gripAt(mouse: MousePosition): Grip | null {
-    this.aim(mouse);
-    return this.hand.gripAt(this.ray);
+    return this.hand.gripAt(this.picker.rayAt(mouse));
   }
   /** How the board lies after the mouse pulled the grip this many pixels. */
   pullBoard(grip: Grip, x: number, y: number): Turn {
@@ -248,53 +243,6 @@ export class SceneView {
     this.wakeWithShadows();
   }
 
-  // ---------- finding what is under the mouse
-  private aim({ clientX, clientY }: MousePosition) {
-    const { left, top, width, height } = this.renderer.domElement.getBoundingClientRect();
-    const x = ((clientX - left) / width) * 2 - 1;
-    const y = 1 - ((clientY - top) / height) * 2;
-    this.ray.setFromCamera(new THREE.Vector2(x, y), this.rig.camera);
-  }
-  /** Which leg of the selected part is under the mouse. */
-  pickLeg(mouse: MousePosition): number | null {
-    this.aim(mouse);
-    const [hit] = this.ray.intersectObjects(this.handles.group.children);
-    return hit ? (hit.object.userData.leg as number) : null;
-  }
-  /** The part under the mouse. `action` is set on the bits you can press or switch. */
-  pick(mouse: MousePosition): { id: string; action?: string } | null {
-    this.aim(mouse);
-    const groups = [...this.parts.drawn.values()]
-      .map(part => part.group)
-      .filter(group => group.visible);
-    const [hit] = this.ray.intersectObjects(groups, true);
-    if (!hit) return null;
-    let object: THREE.Object3D | null = hit.object;
-    while (object && !object.userData.itemId) object = object.parent;
-    return object
-      ? { id: object.userData.itemId as string, action: hit.object.userData.action }
-      : null;
-  }
-  /** The metal pin nearest to the mouse, on any part. */
-  pickPost({ clientX, clientY }: MousePosition): string | null {
-    let nearest: string | null = null;
-    let nearestDistance = POST_REACH_PIXELS;
-    for (const loc of this.parts.posts()) {
-      const { x, y } = this.screenOf(loc);
-      const distance = Math.hypot(x - clientX, y - clientY);
-      if (distance >= nearestDistance) continue;
-      nearestDistance = distance;
-      nearest = loc;
-    }
-    return nearest;
-  }
-  /** Where the mouse points on the board's top surface. */
-  pickSurface(mouse: MousePosition): { x: number; z: number } | null {
-    this.aim(mouse);
-    const point = this.ray.ray.intersectPlane(BOARD_SURFACE, V(0, 0, 0));
-    return point && { x: point.x, z: point.z };
-  }
-
   /** Where a hole or metal pin is on the screen. */
   screenOf(loc: string) {
     const point = this.parts.locate(loc)!;
@@ -329,38 +277,8 @@ export class SceneView {
     this.rig.insets = insets;
   }
 
-  /** The board and everything around it, from left to right. */
-  private extent() {
-    const bounds = new THREE.Box3(V(-33, 0, -11), V(33, 0, 11));
-    for (const { group } of this.parts.drawn.values()) bounds.expandByObject(group);
-    if (this.hologram.group) bounds.expandByObject(this.hologram.group);
-    return { middle: (bounds.min.x + bounds.max.x) / 2, width: bounds.max.x - bounds.min.x };
-  }
-  private homeShot(): Shot {
-    if (this.isHeld) return this.heldShot('home');
-    const { middle, width } = this.extent();
-    return this.rig.frame(DIRECTIONS.home, V(middle, 1, 0.6), width + 6, 31);
-  }
-  private heldShot(name: ViewName): Shot {
-    const { width, height } = HELD_SIZE;
-    return this.rig.frame(DIRECTIONS[name], HELD_AT.clone(), width, height);
-  }
-  private closeUp({ group }: DrawnPart): Shot {
-    const bounds = boundsOf(group);
-    const size = Math.max(11, bounds.getSize(V(0, 0, 0)).length() * 1.4);
-    return this.rig.frame(V(-0.3, 0.75, 1), bounds.getCenter(V(0, 0, 0)), size, size * 0.8);
-  }
-  private shotOf(name: ViewName): Shot {
-    if (this.isHeld) return this.heldShot(name);
-    const selected = this.parts.drawn.get(this.selectedId ?? '');
-    if (name === 'fit' && selected) return this.closeUp(selected);
-    if (name === 'top') return this.rig.frame(DIRECTIONS.top, V(0, 0, 0), 68, 24);
-    if (name === 'front') return this.rig.frame(DIRECTIONS.front, V(0, 4, 0), 68, 14);
-    if (name === 'side') return this.rig.frame(DIRECTIONS.side, V(0, 4, 0), 28, 16);
-    return this.homeShot();
-  }
   view(name: ViewName) {
-    this.rig.flyTo(this.shotOf(name));
+    this.rig.flyTo(this.shots.of(name, this.isHeld, this.parts.drawn.get(this.selectedId ?? '')));
     this.wake();
   }
   /** Moves the camera only if this part landed outside the clear part of the window. */
@@ -381,7 +299,7 @@ export class SceneView {
     this.isOpening = true;
     this.board.playOpening();
     this.rig.jumpTo({ position: V(-52, 13, 46), target: V(-6, 5, 0) });
-    this.rig.flyTo(this.homeShot(), 0.42, progress => 1 - (1 - progress) ** 4);
+    this.rig.flyTo(this.shots.home(this.isHeld), 0.42, progress => 1 - (1 - progress) ** 4);
     return BoardView.OPENING_SECONDS;
   }
   /** Aims the opening at the whole circuit, once its parts are there. */
@@ -389,7 +307,7 @@ export class SceneView {
     if (this.rig.isFlying) {
       this.warmUp();
       this.hideCurrent(true);
-      this.rig.redirect(this.homeShot());
+      this.rig.redirect(this.shots.home(this.isHeld));
     } else this.view('home');
   }
   /**
@@ -401,7 +319,7 @@ export class SceneView {
     const position = camera.position.clone();
     const rotation = camera.quaternion.clone();
     const waiting = [...this.parts.drawn.values()].filter(({ group }) => !group.visible);
-    const { position: home, target } = this.homeShot();
+    const { position: home, target } = this.shots.home(this.isHeld);
     camera.position.copy(home);
     camera.lookAt(target);
     for (const { group } of waiting) group.visible = true;
@@ -431,44 +349,18 @@ export class SceneView {
   }
 
   /** A picture of the circuit as it is now, always from the same angle. */
-  picture(size: { width: number; height: number }, type?: string): string {
-    let picture = '';
-    this.hand.whileLying(() => (picture = this.takePicture(size, type)));
-    return picture;
-  }
-  private takePicture(size: { width: number; height: number }, type = 'image/jpeg'): string {
-    const { renderer, scene } = this;
-    const { camera } = this.rig;
-    const source = renderer.domElement;
-    const position = camera.position.clone();
-    const rotation = camera.quaternion.clone();
-    const hidden = [this.ghost.group, this.hologram.group, this.handles.group].filter(
-      group => !!group?.visible,
-    );
-    for (const group of hidden) group!.visible = false;
+  picture(size: Size, type?: string): string {
+    const extras = [this.ghost.group, this.hologram.group, this.handles.group];
+    const hidden = extras.flatMap(group => (group?.visible ? [group] : []));
+    for (const group of hidden) group.visible = false;
     this.board.highlight([]);
-
-    const { middle, width: circuitWidth } = this.extent();
-    const sourceShape = source.width / source.height;
-    const pictureShape = size.width / size.height;
-    // The camera draws the whole window. On a wide window the sides are cut off, so step back less.
-    const stepBack = Math.max(0.74, (sourceShape / pictureShape) * 0.74) * (circuitWidth / 66);
-    camera.clearViewOffset();
-    camera.position.set(-13, 82, 76).multiplyScalar(stepBack);
-    camera.position.x += middle;
-    camera.lookAt(middle, 1, 0);
-    camera.updateMatrixWorld();
-    renderer.setRenderTarget(null);
-    renderer.shadowMap.needsUpdate = true;
-    renderer.render(scene, camera);
-    const picture = cropMiddle(source, size);
-
-    camera.position.copy(position);
-    camera.quaternion.copy(rotation);
-    this.rig.applyShift();
-    for (const group of hidden) group!.visible = true;
+    let picture = '';
+    this.hand.whileLying(() => {
+      picture = photograph(this.renderer, this.scene, this.rig, this.shots.extent(), size, type);
+    });
+    for (const group of hidden) group.visible = true;
     this.wakeWithShadows();
-    return picture.toDataURL(type, 0.82);
+    return picture;
   }
 
   private resize() {
@@ -518,20 +410,4 @@ export class SceneView {
       if (point) tag.style.transform = `translate(${point.x}px,${point.y}px) translate(-50%,-135%)`;
     }
   }
-}
-
-/** Cuts the biggest middle piece with the right shape out of a canvas. */
-function cropMiddle(source: HTMLCanvasElement, size: { width: number; height: number }) {
-  const scale = Math.min(source.width / size.width, source.height / size.height);
-  const width = size.width * scale;
-  const height = size.height * scale;
-  const canvas = document.createElement('canvas');
-  canvas.width = size.width;
-  canvas.height = size.height;
-  const left = (source.width - width) / 2;
-  const top = (source.height - height) / 2;
-  canvas
-    .getContext('2d')!
-    .drawImage(source, left, top, width, height, 0, 0, size.width, size.height);
-  return canvas;
 }

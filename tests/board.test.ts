@@ -25,7 +25,7 @@ describe('the breadboard', () => {
     expect(joined('F+25', true)).toHaveLength(25);
     expect(stripOf('F+25', true)).not.toBe(stripOf('F+26', true));
   });
-  it('matches the positions in the reference model', () => {
+  it('has each hole where it is on the real board', () => {
     expect(hole('a15')).toMatchObject({ x: -17, z: 5.5 });
     expect(hole('F+1')).toMatchObject({ x: -29, z: 8.5 });
     expect(hole('F-50')).toMatchObject({ x: 29, z: 9.5 });

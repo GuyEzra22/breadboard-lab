@@ -1,13 +1,6 @@
-import type { PartDef, PinDef } from '../types';
+import { modulePin as pin } from '../module-pin';
+import type { PartDef } from '../types';
 
-const pin = (position: number, id: string, info: string, polarity?: '+' | '-'): PinDef => ({
-  id,
-  name: id,
-  short: id,
-  info,
-  at: [position, 0],
-  ...(polarity && { polarity }),
-});
 export default {
   id: 'mpu6050',
   name: 'MPU6050 motion sensor',

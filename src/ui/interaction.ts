@@ -167,9 +167,9 @@ export class Interaction {
   /** The metal pin or hole under the mouse. Pins stand above the holes, so they win. */
   private targetUnder(event: PointerEvent): Target | undefined {
     const { app } = this;
-    const post = app.scene.pickPost(event);
+    const post = app.scene.picker.post(event);
     if (post) return { id: post, ...locate(post, app.items, partDef)! };
-    const point = app.scene.pickSurface(event);
+    const point = app.scene.picker.surface(event);
     const nearest = point && nearestHole(point);
     return nearest ? { ...nearest, y: 0 } : undefined;
   }
@@ -184,9 +184,9 @@ export class Interaction {
     }
 
     const { app } = this;
-    const start = app.scene.pickSurface(event);
-    const leg = app.selectedItem ? app.scene.pickLeg(event) : null;
-    const hit = leg === null ? app.scene.pick(event) : null;
+    const start = app.scene.picker.surface(event);
+    const leg = app.selectedItem ? app.scene.picker.leg(event) : null;
+    const hit = leg === null ? app.scene.picker.part(event) : null;
     const item = leg === null ? app.editor.item(hit?.id ?? null) : app.selectedItem;
     if (!item || !start) return;
     // Not setTool: nothing should change on screen until the mouse really moves.
@@ -203,8 +203,8 @@ export class Interaction {
 
   private hover(event: PointerEvent) {
     const { app } = this;
-    const hit = app.scene.pick(event);
-    const target = hit && !app.scene.pickPost(event) ? undefined : this.targetUnder(event);
+    const hit = app.scene.picker.part(event);
+    const target = hit && !app.scene.picker.post(event) ? undefined : this.targetUnder(event);
     if (target) {
       app.scene.setHover(null);
       this.highlight.joined(target.id);

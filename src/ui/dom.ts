@@ -22,6 +22,8 @@ export const titled = (title: string, ...content: (Node | string)[]) =>
 export const paragraph = (title: string, text: string) =>
   titled(title, el('p', { textContent: text }));
 
+export const countText = (count: number, word: string) =>
+  `${count} ${word}${count === 1 ? '' : 's'}`;
 export const capitalized = (text: string) => text[0]!.toUpperCase() + text.slice(1);
 
 interface IconButton {

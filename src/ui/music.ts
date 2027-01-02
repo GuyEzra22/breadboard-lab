@@ -22,7 +22,7 @@ const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.len
 const hertz = (key: number) => 440 * 2 ** ((key - 69) / 12);
 
 /** What the music is played on. Everything goes through one volume. */
-export class Instruments {
+class Instruments {
   readonly out: GainNode;
   private echo: DelayNode;
   private noise: AudioBuffer;
@@ -129,7 +129,7 @@ interface Piece {
   bar(play: Instruments, at: number, count: number): void;
 }
 
-export const PIECES: Record<Exclude<Mood, 'off'>, Piece> = {
+const PIECES: Record<Exclude<Mood, 'off'>, Piece> = {
   lofi: {
     begin: play => play.steadyHiss('highpass', 3000, 0.004),
     barSeconds: 3.2,

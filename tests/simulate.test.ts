@@ -14,18 +14,13 @@ import { partDef } from '../src/parts';
 import { simulate } from '../src/sim/simulate';
 import { diodeCurrent } from '../src/sim/solver';
 import { whyDark } from '../src/sim/why-dark';
+import { exampleItems, place } from './helpers';
 
 const example = EXAMPLES[0]!.items;
 const held = { pressed: new Set(['button']) };
-const I = (id: string, part: string, holes: string[], props: Item['props'] = {}): Item => ({
-  id,
-  part,
-  holes,
-  rot: 0,
-  props: { ...partDef(part)!.props, ...props },
-});
-const module = (props = {}) => I('module', 'power-module', MODULE_HOLES, { on: true, ...props });
-const battery = I('battery', 'battery-9v', ['@module.in+', '@module.in-']);
+const module = (props = {}) =>
+  place('module', 'power-module', MODULE_HOLES, { on: true, ...props });
+const battery = place('battery', 'battery-9v', ['@module.in+', '@module.in-']);
 const run = (items: Item[], c = {}) => simulate(items, partDef, c);
 const mA = (items: Item[], id: string, c = {}) => run(items, c).readings.get(id)!.amps * 1000;
 const titles = (items: Item[], c = {}) => run(items, c).warnings.map(warning => warning.title);
@@ -84,7 +79,7 @@ describe('why an LED is dark', () => {
 describe('warnings', () => {
   const power = [module(), battery];
   it('short circuit, and it points at the wire', () => {
-    const s = run([...power, I('bad', 'jumper-wires', ['F+20', 'F-20'])]);
+    const s = run([...power, place('bad', 'jumper-wires', ['F+20', 'F-20'])]);
     expect(s.ok).toBe(true);
     expect(s.warnings[0]).toMatchObject({
       title: 'Short circuit',
@@ -95,10 +90,10 @@ describe('warnings', () => {
   it('LED without a resistor, once, even before the button is pressed', () => {
     const bare = [
       ...power,
-      I('w', 'jumper-wires', ['F+11', 'a15']),
-      I('button', 'push-button', ['e15', 'f15', 'e17', 'f17']),
-      I('led', 'led-red', ['a17', 'a18']),
-      I('g', 'jumper-wires', ['b18', 'F-19']),
+      place('w', 'jumper-wires', ['F+11', 'a15']),
+      place('button', 'push-button', ['e15', 'f15', 'e17', 'f17']),
+      place('led', 'led-red', ['a17', 'a18']),
+      place('g', 'jumper-wires', ['b18', 'F-19']),
     ];
     expect(titles(bare)).toEqual(['LED without a resistor']);
     expect(titles(bare, held).filter(t => /LED/.test(t))).toEqual(['LED without a resistor']);
@@ -125,7 +120,7 @@ describe('warnings', () => {
       'The power source is too weak',
     ]);
     expect(
-      titles([module({ back: '3.3' }), battery, I('w', 'jumper-wires', ['F+20', 'B+20'])]),
+      titles([module({ back: '3.3' }), battery, place('w', 'jumper-wires', ['F+20', 'B+20'])]),
     ).toContain('Two different voltages are joined');
     const def = partDef('power-module')!;
     const offsets = defaultOffsets(def).map(offset => turned(offset, 2));
@@ -142,8 +137,8 @@ describe('warnings', () => {
     const { warnings } = run([
       module({ back: '3.3' }),
       battery,
-      I('join', 'jumper-wires', ['F+20', 'B+20']),
-      I('short', 'jumper-wires', ['F+30', 'F-30']),
+      place('join', 'jumper-wires', ['F+20', 'B+20']),
+      place('short', 'jumper-wires', ['F+30', 'F-30']),
     ]);
     expect(warnings.map(warning => warning.title).slice(0, 2)).toEqual([
       'Short circuit',
@@ -151,19 +146,19 @@ describe('warnings', () => {
     ]);
   });
   it('both legs on the same metal', () =>
-    expect(titles([I('r', 'resistor-220', ['F+20', 'F+26'])])).toEqual([
+    expect(titles([place('r', 'resistor-220', ['F+20', 'F+26'])])).toEqual([
       'Both legs of the resistor 220 ohm are joined',
     ]));
   it('stays quiet with the module off', () =>
     expect(
-      titles([module({ on: false }), battery, I('bad', 'jumper-wires', ['F+20', 'F-20'])]),
+      titles([module({ on: false }), battery, place('bad', 'jumper-wires', ['F+20', 'F-20'])]),
     ).toEqual([]));
 });
 
 describe('diode', () => {
   /** The reference circuit, with a diode in place of the black wire. */
   const withDiode = (...holes: string[]) =>
-    example.map(i => (i.id === 'black' ? I('diode', 'diode', holes) : i));
+    example.map(i => (i.id === 'black' ? place('diode', 'diode', holes) : i));
 
   it('lets current through and uses up about 0.6V', () => {
     const items = withDiode('a24', 'F-20');
@@ -179,7 +174,7 @@ describe('diode', () => {
     expect(readings.get('diode')!.text).toMatch(/^Blocking/);
   });
   it('warns when nothing limits the current', () => {
-    const items = [module(), battery, I('diode', 'diode', ['F+20', 'F-20'])];
+    const items = [module(), battery, place('diode', 'diode', ['F+20', 'F-20'])];
     expect(titles(items)).toContain('Too much current for this diode');
   });
   it('matches the datasheet graph', () => {
@@ -194,10 +189,10 @@ describe('parts with a slider', () => {
   const divider = (part: string, legs: string[], props: Item['props'], resistor: string) => [
     module(),
     battery,
-    I('plus', 'jumper-wires', ['F+11', 'a15']),
-    I('part', part, legs, props),
-    I('resistor', resistor, ['c20', 'c26']),
-    I('minus', 'jumper-wires', ['a26', 'F-24']),
+    place('plus', 'jumper-wires', ['F+11', 'a15']),
+    place('part', part, legs, props),
+    place('resistor', resistor, ['c20', 'c26']),
+    place('minus', 'jumper-wires', ['a26', 'F-24']),
   ];
 
   it('potentiometer: the middle leg moves from one end to the other', () => {
@@ -205,9 +200,9 @@ describe('parts with a slider', () => {
       const items = [
         module(),
         battery,
-        I('plus', 'jumper-wires', ['F+11', 'a17']),
-        I('minus', 'jumper-wires', ['a15', 'F-11']),
-        I('part', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned }),
+        place('plus', 'jumper-wires', ['F+11', 'a17']),
+        place('minus', 'jumper-wires', ['a15', 'F-11']),
+        place('part', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned }),
       ];
       return run(items).volts('a16')!;
     };
@@ -219,9 +214,9 @@ describe('parts with a slider', () => {
     const items = [
       module(),
       battery,
-      I('part', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned: 0 }),
-      I('plus', 'jumper-wires', ['F+11', 'a15']),
-      I('minus', 'jumper-wires', ['a16', 'F-11']),
+      place('part', 'potentiometer-10k', ['c15', 'c16', 'c17'], { turned: 0 }),
+      place('plus', 'jumper-wires', ['F+11', 'a15']),
+      place('minus', 'jumper-wires', ['a16', 'F-11']),
     ];
     expect(titles(items)).toEqual(['Too much current for the potentiometer']);
   });
@@ -237,15 +232,10 @@ describe('parts with a slider', () => {
     expect(volts(1)).toBeCloseTo((5 * 10) / 25, 1);
     expect(volts(-2)).toBeLessThan(0.1);
   });
-  it('drop a saved value outside the range', () => {
-    const part = I('part', 'thermistor', ['c15', 'c17'], { celsius: 9999 });
-    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items: [part] }, partDef), partDef);
-    expect(circuit.items[0]!.props).toEqual({ celsius: 25 });
-  });
 });
 
 describe('RGB LED', () => {
-  const items = EXAMPLES.find(({ name }) => name === 'Mix colors')!.items;
+  const items = exampleItems('Mix colors');
   const reading = (list: Item[]) => run(list).readings.get('led')!;
   const withShared = (shared: string) =>
     items.map(i => (i.id === 'led' ? { ...i, props: { shared } } : i));
@@ -268,7 +258,7 @@ describe('RGB LED', () => {
 });
 
 describe('buzzers', () => {
-  const items = EXAMPLES.find(({ name }) => name === 'Buzzer with a button')!.items;
+  const items = exampleItems('Buzzer with a button');
   const swap = (change: Partial<Item>) =>
     items.map(i => (i.id === 'buzzer' ? { ...i, ...change } : i));
   const reading = (list: Item[], c = {}) => run(list, c).readings.get('buzzer')!;
@@ -292,7 +282,7 @@ describe('buzzers', () => {
 });
 
 describe('transistor', () => {
-  const items = EXAMPLES.find(({ name }) => name === 'Night light')!.items;
+  const items = exampleItems('Night light');
   const withLight = (light: number) =>
     items.map(i => (i.id === 'sensor' ? { ...i, props: { light } } : i));
 
@@ -319,9 +309,9 @@ describe('transistor', () => {
     const bare = [
       module(),
       battery,
-      I('transistor', 'transistor-pn2222', ['c20', 'c21', 'c22']),
-      I('minus', 'jumper-wires', ['a20', 'F-20']),
-      I('plus', 'jumper-wires', ['a21', 'F+20']),
+      place('transistor', 'transistor-pn2222', ['c20', 'c21', 'c22']),
+      place('minus', 'jumper-wires', ['a20', 'F-20']),
+      place('plus', 'jumper-wires', ['a21', 'F+20']),
     ];
     expect(titles(bare)).toContain('Too much current for the transistor');
   });
@@ -337,7 +327,7 @@ describe('plugs, pins and headers', () => {
     );
   });
   it('a female-male wire takes 3.3V from the module’s pins', () => {
-    const items = [module(), battery, I('w', 'dupont-wires', ['a30', '@module.3V-1'])];
+    const items = [module(), battery, place('w', 'dupont-wires', ['a30', '@module.3V-1'])];
     expect(run(items).volts('e30')).toBeCloseTo(3.3, 1);
     expect(
       placementProblem(items, partDef, partDef('dupont-wires')!, ['a31', '@module.3V-1'], 0),
@@ -350,16 +340,16 @@ describe('plugs, pins and headers', () => {
     const items = [
       module(),
       battery,
-      I('h', 'pin-header-4', ['c30', 'c31', 'c32', 'c33']),
-      I('p', 'jumper-wires', ['F+20', 'a31']),
-      I('w', 'dupont-wires', ['a50', '@h.2']),
+      place('h', 'pin-header-4', ['c30', 'c31', 'c32', 'c33']),
+      place('p', 'jumper-wires', ['F+20', 'a31']),
+      place('w', 'dupont-wires', ['a50', '@h.2']),
     ];
     expect(run(items).volts('e50')).toBeCloseTo(5, 1);
     expect(run(items).volts('a30')).toBeNull();
     expect(trace(items, partDef, 'a50').strips).toContain('a-e:31');
   });
   it('taking out the module takes its plugs and wires with it', () => {
-    const items = [...example, I('w', 'dupont-wires', ['a30', '@module.3V-1'])];
+    const items = [...example, place('w', 'dupont-wires', ['a30', '@module.3V-1'])];
     expect(without(items, 'module').map(i => i.id)).toEqual([
       'red',
       'button',
@@ -369,7 +359,7 @@ describe('plugs, pins and headers', () => {
     ]);
   });
   it('header pieces share two strips of 40 pins', () => {
-    const items = [I('h', 'pin-header-8', []), I('k', 'pin-header', [])];
+    const items = [place('h', 'pin-header-8', []), place('k', 'pin-header', [])];
     expect(countLeft(items, partDef, partDef('pin-header-8')!, 2)).toBe(4);
     expect(countLeft(items, partDef, partDef('pin-header')!, 2)).toBe(0);
   });
@@ -392,25 +382,15 @@ describe('examples', () => {
     expect(light[1]).toBeGreaterThan(light[2]! * 1.5);
     expect(light[2]).toBeGreaterThan(0);
   });
-  it('drops settings that make no sense', () => {
-    const r = fromJson(
-      toJson(
-        { id: 'x', name: 'n', items: [{ ...module(), props: { front: '240', on: true } }] },
-        partDef,
-      ),
-      partDef,
-    );
-    expect(r.circuit.items[0]!.props).toEqual({ on: true, front: '5', back: '5' });
-  });
 });
 
 describe('a half-built circuit', () => {
   const loose = [
-    I('to-high', 'jumper-wires', ['F+8', 'a12']),
-    I('high', 'resistor-100000', ['c12', 'c18']),
-    I('to-led', 'jumper-wires', ['F+18', 'a24']),
-    I('resistor', 'resistor-1000', ['c24', 'c30']),
-    I('led', 'led-red', ['d30', 'd31']),
+    place('to-high', 'jumper-wires', ['F+8', 'a12']),
+    place('high', 'resistor-100000', ['c12', 'c18']),
+    place('to-led', 'jumper-wires', ['F+18', 'a24']),
+    place('resistor', 'resistor-1000', ['c24', 'c30']),
+    place('led', 'led-red', ['d30', 'd31']),
   ];
   const orders = (items: Item[]): Item[][] =>
     items.length < 2

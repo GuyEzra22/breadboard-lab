@@ -45,7 +45,7 @@ export class WireTool implements Tool {
     if (!this.from) return;
 
     const start = locate(this.from, app.items, partDef)!;
-    const end = target ?? app.scene.pickSurface(event);
+    const end = target ?? app.scene.picker.surface(event);
     if (!onBoard || !end || distance(start, end) < SHORTEST_PREVIEW) {
       app.scene.setGhost(null);
       return;

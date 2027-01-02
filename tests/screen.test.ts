@@ -4,21 +4,15 @@ import { EXAMPLES } from '../src/board/examples';
 import { partDef } from '../src/parts';
 import { HEIGHT, WIDTH } from '../src/sim/screen';
 import { start } from './bench';
+import { exampleItems, wire } from './helpers';
 
 const [CS, DC, RST, SCK, MOSI, MISO] = [2, 3, 4, 7, 9, 8];
 const CLOCK = 32_000_000;
 const OUTPUT = 3;
 const [RED, GREEN, BLUE] = [0xf800, 0x07e0, 0x001f];
 
-const { items } = EXAMPLES.find(({ name }) => name === 'Hello screen')!;
+const items = exampleItems('Hello screen');
 const without = (...ids: string[]) => items.filter(({ id }) => !ids.includes(id));
-const wire = (from: string, to: string): Item => ({
-  id: `${from}-${to}`,
-  part: 'jumper-wires',
-  holes: [from, to],
-  rot: 0,
-  props: partDef('jumper-wires')!.props ?? {},
-});
 
 /** Talks to the screen in the same steps as Adafruit's library. */
 function startScreen(on: Item[], isBitByBit = false) {

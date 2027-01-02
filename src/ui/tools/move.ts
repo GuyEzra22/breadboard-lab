@@ -12,7 +12,7 @@ const QUICK_CLICK_MS = 260;
 const SHORTEST_PART = 0.5;
 const NEXT_VOLTAGE: Record<string, string> = { '5': '3.3', '3.3': 'off', off: '5' };
 
-export interface Grab {
+interface Grab {
   item: Item;
   /** Which leg is held, or null for the whole part. */
   leg: number | null;
@@ -49,7 +49,7 @@ export class MoveTool implements Tool {
 
   move(event: PointerEvent) {
     if (!this.started && !this.tryStart(event)) return;
-    const mouse = this.context.app.scene.pickSurface(event);
+    const mouse = this.context.app.scene.picker.surface(event);
     if (!mouse) return;
     if (this.grab.leg === null) this.moveWhole(mouse);
     else this.moveLeg(this.grab.leg, mouse, event);
@@ -135,7 +135,7 @@ export class MoveTool implements Tool {
   private click(event: PointerEvent) {
     const { app } = this.context;
     const { id, props } = this.item;
-    const hit = app.scene.pick(event);
+    const hit = app.scene.picker.part(event);
     const action = hit?.id === id ? hit.action : undefined;
     if (action === 'switch') {
       app.setProp(id, 'on', !props.on);

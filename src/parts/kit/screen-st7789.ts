@@ -1,13 +1,5 @@
-import type { PartDef, PinDef } from '../types';
-
-const pin = (position: number, id: string, info: string, polarity?: '+' | '-'): PinDef => ({
-  id,
-  name: id,
-  short: id,
-  info,
-  at: [position, 0],
-  ...(polarity && { polarity }),
-});
+import { modulePin as pin } from '../module-pin';
+import type { PartDef } from '../types';
 
 export default {
   id: 'screen-st7789',

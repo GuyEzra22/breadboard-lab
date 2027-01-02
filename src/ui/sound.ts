@@ -1,5 +1,5 @@
 // Short sounds made on the spot, so there are no audio files.
-export type SoundName =
+type SoundName =
   'pick' | 'place' | 'wire' | 'remove' | 'tap' | 'no' | 'done' | 'press' | 'release' | 'click';
 
 const BUZZER_HERTZ = 2400;

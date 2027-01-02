@@ -72,6 +72,8 @@ export function sidebar(actions: Actions) {
     input.onkeydown = event => {
       if (event.key === 'Escape') finish();
       if (event.key !== 'Enter') return;
+      // The editor gets the focus now, and this key would type a new line in it.
+      event.preventDefault();
       const reason = reasonAgainst();
       problem.textContent = reason;
       problem.hidden = !reason;

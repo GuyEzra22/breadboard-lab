@@ -21,7 +21,7 @@ export function toJson({ name, items, code = {} }: Circuit, find: FindPart): str
   return JSON.stringify(file, null, 2);
 }
 
-export interface ReadResult {
+interface ReadResult {
   circuit: Circuit;
   /** Why each left-out part was left out, in plain words. */
   skipped: string[];

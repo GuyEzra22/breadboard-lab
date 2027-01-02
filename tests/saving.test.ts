@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Circuit } from '../src/board/circuit';
+import { MODULE_HOLES } from '../src/board/examples';
 import { fromJson, toJson } from '../src/board/file';
 import { Library, type KeyValue } from '../src/board/library';
 import { partDef } from '../src/parts';
+import { place } from './helpers';
 
 const circuit: Circuit = {
   id: 'one',
@@ -69,6 +71,17 @@ describe('circuit files', () => {
     const result = fromJson(file({ items }), partDef);
     expect(result.skipped).toEqual([]);
     expect(result.circuit.items.map(item => item.id)).toEqual(['wire', 'header']);
+  });
+  it('give a part its normal settings back when the saved ones make no sense', () => {
+    const items = [
+      place('sensor', 'thermistor', ['c15', 'c17'], { celsius: 9999 }),
+      place('module', 'power-module', MODULE_HOLES, { on: true, front: '240' }),
+    ];
+    const { circuit } = fromJson(toJson({ id: 'x', name: 'n', items }, partDef), partDef);
+    expect(circuit.items.map(({ props }) => props)).toEqual([
+      { celsius: 25 },
+      { on: true, front: '5', back: '5' },
+    ]);
   });
   it('leave out bad parts and say so', () => {
     const r = fromJson(

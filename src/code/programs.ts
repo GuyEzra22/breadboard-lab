@@ -3,6 +3,7 @@
 import type { ControllerDef } from '../parts/types';
 import type { PinState, PinStates } from '../sim/model';
 import type { Delivery, WireMessage } from '../sim/bus';
+import { legVolts, type Simulation } from '../sim/simulate';
 import type { Signal } from '../sim/spi';
 import { Link, type Change } from './link';
 
@@ -32,6 +33,15 @@ export interface Bench {
   }[];
   isChanging: boolean;
 }
+
+/** What the programs get to know about the circuit. */
+export const benchOf = ({ phases, isChanging }: Simulation): Bench => ({
+  phases: phases.map(one => ({
+    phase: one.phase,
+    volts: (id, leg) => legVolts(one, id, leg),
+  })),
+  isChanging,
+});
 
 /** The chips that code can talk to. */
 export interface Chips {

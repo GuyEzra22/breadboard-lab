@@ -17,7 +17,7 @@ export interface Completion {
   type: string;
   isFunction: boolean;
 }
-export interface Signature {
+interface Signature {
   label: string;
   parameters: string[];
 }

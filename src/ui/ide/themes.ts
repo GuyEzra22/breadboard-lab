@@ -1,6 +1,6 @@
 // The color themes of the code editor. One palette colors both the text and the panels around it.
 
-export interface Palette {
+interface Palette {
   background: string;
   /** The files, the bars at the top and bottom, and the output. */
   side: string;

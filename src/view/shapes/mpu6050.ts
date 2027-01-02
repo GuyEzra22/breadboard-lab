@@ -1,7 +1,8 @@
 // The blue GY-521 board: 21 x 16 mm. The origin is the leg VCC, and the board lies behind its legs.
 import * as THREE from 'three';
 import { CONTROLLER_LIGHT } from '../../sim/led-light';
-import { add, box, cyl, decal, FONT, gold, mat, metal } from '../build';
+import { box, cyl, decal, FONT, gold, mat, metal } from '../build';
+import { moduleBoard } from '../module-board';
 import type { LiveState, Shape } from '../shape';
 
 const LEGS = ['VCC', 'GND', 'SCL', 'SDA', 'XDA', 'XCL', 'AD0', 'INT'];
@@ -11,25 +12,8 @@ const MIDDLE = { x: 3.5, z: -2.55 };
 const HEADER = 1;
 const THICKNESS = 0.45;
 const TOP = HEADER + THICKNESS;
-const HOLE_RADIUS = 0.6;
 const HOLES = [-0.05, 7.05];
 const HOLES_Z = -4.9;
-
-function circuitBoard(group: THREE.Object3D) {
-  const [w, d] = [LENGTH / 2, WIDTH / 2];
-  const outline = new THREE.Shape([
-    new THREE.Vector2(-w, -d),
-    new THREE.Vector2(w, -d),
-    new THREE.Vector2(w, d),
-    new THREE.Vector2(-w, d),
-  ]);
-  for (const x of HOLES)
-    outline.holes.push(
-      new THREE.Path().absarc(x - MIDDLE.x, HOLES_Z - MIDDLE.z, HOLE_RADIUS, 0, Math.PI * 2),
-    );
-  const solid = new THREE.ExtrudeGeometry(outline, { depth: THICKNESS, bevelEnabled: false });
-  add(group, solid, mat('#1b4f9c', { roughness: 0.4 }), 0, TOP, 0).rotation.x = Math.PI / 2;
-}
 
 /** A tiny part with a metal end on both sides. */
 function small(group: THREE.Object3D, color: string, x: number, z: number) {
@@ -43,7 +27,13 @@ const shape: Shape = group => {
   board.position.set(MIDDLE.x, 0, MIDDLE.z);
   group.add(board);
 
-  circuitBoard(board);
+  moduleBoard(board, {
+    size: { w: LENGTH, d: WIDTH },
+    thickness: THICKNESS,
+    top: TOP,
+    color: '#1b4f9c',
+    holes: HOLES.map(x => [x - MIDDLE.x, HOLES_Z - MIDDLE.z]),
+  });
   const black = mat('#1b1d20', { roughness: 0.6 });
   box(board, 7.96, HEADER, 0.96, black, 0, HEADER / 2, -MIDDLE.z);
   LEGS.forEach((_, x) => {

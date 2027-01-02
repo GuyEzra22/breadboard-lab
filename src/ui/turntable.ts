@@ -5,6 +5,8 @@ import { el } from './dom';
 
 const MAX_LABELED_PINS = 8;
 const SHARPNESS = 2;
+const LABEL_HEIGHT = 22;
+const LABEL_GAP = 2;
 const LOWEST_TILT = -0.1;
 const HIGHEST_TILT = 1.45;
 
@@ -25,15 +27,17 @@ export function turntable(studio: Studio, def: PartDef, props: Props) {
 
     // Labels lean away from the middle, so close legs don't cover each other's names.
     const middle = legEnds.reduce((sum, end) => sum + end.x, 0) / legEnds.length;
-    labels.forEach((label, i) => {
+    const places = labels.map((label, i) => {
       const end = legEnds[i]!;
       const isLeft = Math.abs(end.x - middle) < 0.002 ? i % 2 === 0 : end.x < middle;
       const labelWidth = label.offsetWidth;
       const wanted = end.x * width + (isLeft ? 6 - labelWidth : -6);
       const x = Math.min(width - labelWidth - 6, Math.max(6, wanted));
       const y = Math.min(height - 26, end.y * height + 4);
-      label.style.transform = `translate(${x}px,${y}px)`;
+      return { label, x, y, width: labelWidth };
     });
+    spread(places, width);
+    for (const { label, x, y } of places) label.style.transform = `translate(${x}px,${y}px)`;
   }
 
   let last: PointerEvent | null = null;
@@ -53,6 +57,26 @@ export function turntable(studio: Studio, def: PartDef, props: Props) {
     last = null;
   };
   return { box, labels, draw };
+}
+
+interface Place {
+  x: number;
+  y: number;
+  width: number;
+}
+/** Pushes names in one line apart: first to the right, and then back from the edge. */
+function spread(places: Place[], room: number) {
+  const inOrder = [...places].sort((a, b) => a.x - b.x);
+  const isNextTo = (a: Place, b: Place) => Math.abs(a.y - b.y) < LABEL_HEIGHT;
+  inOrder.forEach((place, i) => {
+    for (const before of inOrder.slice(0, i))
+      if (isNextTo(before, place)) place.x = Math.max(place.x, before.x + before.width + LABEL_GAP);
+  });
+  inOrder.reverse().forEach((place, i) => {
+    place.x = Math.min(place.x, room - place.width - LABEL_GAP);
+    for (const after of inOrder.slice(0, i))
+      if (isNextTo(after, place)) place.x = Math.min(place.x, after.x - place.width - LABEL_GAP);
+  });
 }
 
 function legLabels(def: PartDef): HTMLElement[] {

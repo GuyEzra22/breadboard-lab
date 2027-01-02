@@ -9,7 +9,7 @@ export const LEAST_CODE_WIDTH = 440;
 export const LEAST_BENCH_WIDTH = 420;
 /** With less room than this next to the code, the details panel lies on top of the code. */
 const ROOM_FOR_DETAILS = 760;
-export const isNarrow = () => innerWidth <= 820;
+const isNarrow = () => innerWidth <= 820;
 /** Below this width the guide and the warnings would overlap. */
 const ROOM_FOR_GUIDE_AND_ALERTS = 1420;
 

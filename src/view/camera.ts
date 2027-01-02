@@ -11,7 +11,7 @@ export interface Insets {
   bottom: number;
   left: number;
 }
-export interface ScreenPoint {
+interface ScreenPoint {
   x: number;
   y: number;
   isVisible: boolean;

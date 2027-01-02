@@ -1,24 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Item } from '../src/board/circuit';
-import { EXAMPLES } from '../src/board/examples';
 import type { Link } from '../src/code/link';
 import { SerialLog } from '../src/code/serial-log';
 import { partDef } from '../src/parts';
 import { Timeline } from '../src/sim/timeline';
 import { start } from './bench';
+import { exampleItems, place } from './helpers';
 
 const FRAME = 1 / 60;
 const { controller } = partDef('xiao-esp32s3')!;
-const itemsOf = (name: string) => EXAMPLES.find(example => example.name === name)!.items;
 const setProps = (items: Item[], id: string, props: Item['props']) =>
   items.map(item => (item.id === id ? { ...item, props: { ...item.props, ...props } } : item));
-const I = (id: string, part: string, holes: string[]): Item => ({
-  id,
-  part,
-  holes,
-  rot: 0,
-  props: partDef(part)!.props ?? {},
-});
 /** The hole in the same row, this many columns further. */
 const moved = (hole: string, columns: number) => hole[0]! + (Number(hole.slice(1)) + columns);
 const bytes = (text: string) => new TextEncoder().encode(text);
@@ -29,7 +21,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('code that reads its pins', () => {
   it('sees a button that joins the pin to GND', () => {
-    const { api, pressed, delay } = start(itemsOf('Button with code'));
+    const { api, pressed, delay } = start(exampleItems('Button with code'));
     api.setMode(2, INPUT_PULLUP);
     expect(api.read(2)).toBe(1);
     pressed.add('button');
@@ -38,7 +30,7 @@ describe('code that reads its pins', () => {
   });
   it('sees what its own last line changed', () => {
     const wire: Item = { id: 'w', part: 'jumper-wires', holes: ['a10', 'a11'], rot: 0, props: {} };
-    const { api } = start([itemsOf('Breathing light')[0]!, wire]);
+    const { api } = start([exampleItems('Breathing light')[0]!, wire]);
     api.setMode(1, OUTPUT);
     api.setMode(2, INPUT);
     for (const level of [1, 0, 1, 1, 0]) {
@@ -48,8 +40,8 @@ describe('code that reads its pins', () => {
   });
   it('measures what the circuit makes of a pin that was just an output', () => {
     const { api, delay } = start([
-      itemsOf('Breathing light')[0]!,
-      I('down', 'resistor-10000', ['a10', 'j11']),
+      exampleItems('Breathing light')[0]!,
+      place('down', 'resistor-10000', ['a10', 'j11']),
     ]);
     api.setMode(1, OUTPUT);
     api.write(1, 1);
@@ -58,8 +50,8 @@ describe('code that reads its pins', () => {
   });
   it('measures a dimmed signal like the real board: high for its share of the time', () => {
     const { api, delay } = start([
-      itemsOf('Breathing light')[0]!,
-      I('wire', 'jumper-wires', ['a10', 'a11']),
+      exampleItems('Breathing light')[0]!,
+      place('wire', 'jumper-wires', ['a10', 'a11']),
     ]);
     api.setMode(2, INPUT);
     api.dim(1, 0.25);
@@ -69,13 +61,13 @@ describe('code that reads its pins', () => {
     expect(highs / 4000).toBeCloseTo(0.25, 1);
   });
   it('sees the short pulses of another board', () => {
-    const [xiao] = itemsOf('Breathing light');
+    const [xiao] = exampleItems('Breathing light');
     const other = { ...xiao!, id: 'other', holes: xiao!.holes.map(hole => moved(hole, 30)) };
     const { api, programs } = start([
       xiao!,
       other,
-      I('wire', 'jumper-wires', ['a11', 'a40']),
-      I('black', 'jumper-wires', ['j11', 'j41']),
+      place('wire', 'jumper-wires', ['a11', 'a40']),
+      place('black', 'jumper-wires', ['j11', 'j41']),
     ]);
     // The other program has already run ahead: 5 ms high, 5 ms low.
     let sender!: Link;
@@ -100,7 +92,7 @@ describe('code that reads its pins', () => {
     expect(changes).toBeGreaterThanOrEqual(16);
   });
   it('measures a knob from 0 to 4095', () => {
-    const items = itemsOf('Knob with code');
+    const items = exampleItems('Knob with code');
     const bench = start(items);
     const at = (turned: number) => {
       bench.items = setProps(items, 'potentiometer', { turned });
@@ -115,11 +107,11 @@ describe('code that reads its pins', () => {
   });
   it('can time how a capacitor fills up', () => {
     const { api, delay } = start([
-      itemsOf('Breathing light')[0]!,
-      I('resistor', 'resistor-10000', ['b10', 'b20']),
-      I('capacitor', 'capacitor-10uf', ['c20', 'c21']),
-      I('signal', 'jumper-wires', ['a11', 'a20']),
-      I('black', 'jumper-wires', ['a21', 'j11']),
+      exampleItems('Breathing light')[0]!,
+      place('resistor', 'resistor-10000', ['b10', 'b20']),
+      place('capacitor', 'capacitor-10uf', ['c20', 'c21']),
+      place('signal', 'jumper-wires', ['a11', 'a20']),
+      place('black', 'jumper-wires', ['a21', 'j11']),
     ]);
     api.setMode(1, OUTPUT);
     delay(50);
@@ -133,7 +125,7 @@ describe('code that reads its pins', () => {
     expect(ms).toBeLessThan(110);
   });
   it('tells bright from dark in the night light', () => {
-    const items = itemsOf('Night light with code');
+    const items = exampleItems('Night light with code');
     const bench = start(items);
     expect(bench.api.readNumber(1)).toBeGreaterThan(2000);
     bench.items = setProps(items, 'sensor', { light: 0 });
@@ -144,7 +136,7 @@ describe('code that reads its pins', () => {
 
 describe('code that dims', () => {
   it('makes an LED look half as bright with a lot less than half the power', () => {
-    const { api, delay, frame, reading } = start(itemsOf('Breathing light'));
+    const { api, delay, frame, reading } = start(exampleItems('Breathing light'));
     const lightAt = (share: number) => {
       api.dim(1, share);
       delay(60);
@@ -159,7 +151,7 @@ describe('code that dims', () => {
     expect(lightAt(0).light).toBe(0);
   });
   it('mixes colors with three pins', () => {
-    const { api, delay, frame, reading } = start(itemsOf('Mix colors with code'));
+    const { api, delay, frame, reading } = start(exampleItems('Mix colors with code'));
     api.dim(1, 1);
     api.dim(2, 0.3);
     api.dim(3, 0);
@@ -173,7 +165,7 @@ describe('code that dims', () => {
 });
 
 describe('a dimmed pin', () => {
-  const xiao = itemsOf('Breathing light')[0]!;
+  const xiao = exampleItems('Breathing light')[0]!;
   const dimmed = (items: Item[], share: number, seconds = 1) => {
     const timeline = new Timeline(partDef);
     const pins = new Map([['xiao', { D0: share }]]);
@@ -185,9 +177,9 @@ describe('a dimmed pin', () => {
   it('can be very dim, also with a capacitor', () => {
     const { api, delay, reading } = start([
       xiao,
-      I('resistor', 'resistor-10000', ['b10', 'b20']),
-      I('capacitor', 'capacitor-10uf', ['c20', 'c21']),
-      I('black', 'jumper-wires', ['a21', 'j11']),
+      place('resistor', 'resistor-10000', ['b10', 'b20']),
+      place('capacitor', 'capacitor-10uf', ['c20', 'c21']),
+      place('black', 'jumper-wires', ['a21', 'j11']),
     ]);
     api.dim(1, 1 / 16384);
     delay(100);
@@ -195,7 +187,7 @@ describe('a dimmed pin', () => {
     expect(reading('capacitor').volts).toBeLessThan(0.05);
   });
   it('gets a warning when each pulse is too strong, however short it is', () => {
-    const short = [xiao, I('short', 'jumper-wires', ['a10', 'i11'])];
+    const short = [xiao, place('short', 'jumper-wires', ['a10', 'i11'])];
     expect(dimmed(short, 0.05).warnings.map(({ title }) => title)).toContain(
       'Too much current through D0',
     );
@@ -204,8 +196,8 @@ describe('a dimmed pin', () => {
     const buzzer = dimmed(
       [
         xiao,
-        I('buzzer', 'buzzer-active', ['b10', 'b13']),
-        I('black', 'jumper-wires', ['a13', 'j11']),
+        place('buzzer', 'buzzer-active', ['b10', 'b13']),
+        place('black', 'jumper-wires', ['a13', 'j11']),
       ],
       0.5,
     );
@@ -217,7 +209,7 @@ describe('a dimmed pin', () => {
 
 describe('a mistake that the real board hides', () => {
   it('is explained once', () => {
-    const { api, notes } = start(itemsOf('Button with code'));
+    const { api, notes } = start(exampleItems('Button with code'));
     const said = (act: () => void) => {
       notes.length = 0;
       act();
@@ -236,7 +228,7 @@ describe('a mistake that the real board hides', () => {
 
 describe('the Serial Monitor', () => {
   it('shows what the code prints, and sends text back', () => {
-    const { api, programs, serial, frame } = start(itemsOf('Talk to the board'));
+    const { api, programs, serial, frame } = start(exampleItems('Talk to the board'));
     // A letter can arrive in two halves.
     const text = bytes('Hello\r\n25°');
     api.print(text.slice(0, -1));

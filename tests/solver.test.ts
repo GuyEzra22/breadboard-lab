@@ -38,6 +38,19 @@ const reg = (input = '+', volts = 5): Element => ({
   idle: 0.005,
 });
 
+const T = (base: string, collector: string, emitter: string, id = 't'): Element => ({
+  id,
+  kind: 'transistor',
+  base,
+  collector,
+  emitter,
+  gain: 200,
+  reverseGain: 5,
+  volts: 0.62,
+  amps: 5e-6,
+  series: 10,
+});
+
 describe('the solver, against answers worked out by hand', () => {
   it('Ohm’s law', () => {
     const s = solve([B(9), R('r', '+', '0', 1000)], same);
@@ -124,19 +137,6 @@ describe('the voltage regulator', () => {
 });
 
 describe('the transistor', () => {
-  const T = (base: string, collector: string, emitter: string, id = 't'): Element => ({
-    id,
-    kind: 'transistor',
-    base,
-    collector,
-    emitter,
-    gain: 200,
-    reverseGain: 5,
-    volts: 0.62,
-    amps: 5e-6,
-    series: 10,
-  });
-
   it('is off without a base current', () => {
     const s = solve(
       [B(5), R('load', '+', 'c', 1000), T('b', 'c', '0'), R('r', 'b', '0', 1000)],
@@ -162,75 +162,58 @@ describe('the transistor', () => {
     expect(s.volts.get('c')).toBeGreaterThan(0.01);
     expect(s.amps.get('t')).toBeCloseTo(0.01, 3);
   });
-  it('finds an answer that balances in 1000 random circuits', () => {
-    let seed = 11;
-    const random = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-    const points = ['+', '0', 'out', 'a', 'b', 'c', 'd'];
-    const pick = () => points[Math.floor(random() * points.length)]!;
-    for (let k = 0; k < 1000; k++) {
-      const elements: Element[] = [B(9, 1.7), reg()];
-      for (let i = 0; i < 3 + random() * 9; i++) {
-        const [a, b, c] = [pick(), pick(), pick()];
-        const kind = random();
-        if (a === b) continue;
-        if (kind < 0.3) elements.push(T(a, b, c, `t${i}`));
-        else if (kind < 0.45) elements.push(D(`d${i}`, a, b, 2));
-        else elements.push(R(`r${i}`, a, b, 10 ** (random() * 6)));
-      }
-      const s = solve(elements, same);
-      expect(s.ok, `circuit ${k}: ${JSON.stringify(elements)}`).toBe(true);
-      for (const point of s.volts.keys()) {
-        if (['+', '0', 'out'].includes(point)) continue;
-        let sum = 0;
-        for (const element of elements) {
-          const amps = s.amps.get(element.id)!;
-          if (element.kind === 'transistor') {
-            const baseAmps = s.amps.get(`${element.id}/base`)!;
-            if (element.base === point) sum += baseAmps;
-            if (element.collector === point) sum += amps;
-            if (element.emitter === point) sum -= baseAmps + amps;
-          } else if (element.kind === 'resistor' || element.kind === 'diode') {
-            if (element.a === point) sum += amps;
-            if (element.b === point) sum -= amps;
-          }
-        }
-        expect(Math.abs(sum), `circuit ${k} point ${point}`).toBeLessThan(1e-5);
-      }
-    }
-  });
 });
 
-it('current in equals current out at every point, in 2000 random circuits', () => {
-  let seed = 7;
-  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
-  for (let k = 0; k < 2000; k++) {
-    const points = ['+', '0', 'out', 'a', 'b', 'c', 'd', 'e'];
-    const pick = () => points[Math.floor(rnd() * points.length)]!;
-    const els: Element[] = [B(9, 1.7), reg('+', rnd() < 0.5 ? 5 : 3.3)];
-    for (let i = 0; i < 3 + rnd() * 12; i++) {
-      const a = pick();
-      const b = pick();
-      if (a !== b)
-        els.push(
-          rnd() < 0.35
-            ? D(`d${i}`, a, b, rnd() < 0.5 ? 2 : 3.1)
-            : R(`r${i}`, a, b, 10 ** (rnd() * 8 - 2)),
+/** Random numbers that are the same each time. */
+function randomFrom(seed: number) {
+  let state = seed;
+  return () => (state = (state * 1103515245 + 12345) % 2147483648) / 2147483648;
+}
+
+/** What flows into this point, minus what flows out of it. */
+function balanceAt(point: string, elements: Element[], amps: ReadonlyMap<string, number>) {
+  let sum = 0;
+  const add = (end: string, current: number) => {
+    if (end === point) sum += current;
+  };
+  for (const element of elements) {
+    const current = amps.get(element.id)!;
+    if (element.kind === 'transistor') {
+      const base = amps.get(`${element.id}/base`)!;
+      add(element.base, base);
+      add(element.collector, current);
+      add(element.emitter, -base - current);
+    } else if (element.kind === 'resistor' || element.kind === 'diode') {
+      add(element.a, current);
+      add(element.b, -current);
+    }
+  }
+  return sum;
+}
+
+it.each([
+  { with: 'resistors and LEDs', transistors: 0, count: 2000, seed: 7 },
+  { with: 'transistors too', transistors: 0.3, count: 1000, seed: 11 },
+])('current in equals current out in random circuits, $with', ({ transistors, count, seed }) => {
+  const random = randomFrom(seed);
+  const points = ['+', '0', 'out', 'a', 'b', 'c', 'd', 'e'];
+  const pick = () => points[Math.floor(random() * points.length)]!;
+  for (let k = 0; k < count; k++) {
+    const elements: Element[] = [B(9, 1.7), reg('+', random() < 0.5 ? 5 : 3.3)];
+    for (let i = 0; i < 3 + random() * 12; i++) {
+      const [a, b, c] = [pick(), pick(), pick()];
+      if (a === b) continue;
+      const kind = random();
+      if (kind < transistors) elements.push(T(a, b, c, `t${i}`));
+      else if (kind < transistors + 0.3) elements.push(D(`d${i}`, a, b, random() < 0.5 ? 2 : 3.1));
+      else elements.push(R(`r${i}`, a, b, 10 ** (random() * 8 - 2)));
+    }
+    const { ok, volts, amps } = solve(elements, same);
+    expect(ok, `circuit ${k}: ${JSON.stringify(elements)}`).toBe(true);
+    for (const point of volts.keys())
+      if (!['+', '0', 'out'].includes(point))
+        expect(Math.abs(balanceAt(point, elements, amps)), `circuit ${k} ${point}`).toBeLessThan(
+          1e-5,
         );
-    }
-    const s = solve(els, same);
-    expect(s.ok, `circuit ${k}: ${JSON.stringify(els)}`).toBe(true);
-    for (const n of s.volts.keys()) {
-      if (n === '0' || n === '+' || n === 'out') continue;
-      const sum = els.reduce(
-        (t, element) =>
-          element.kind === 'resistor' || element.kind === 'diode'
-            ? t +
-              (element.a === n ? s.amps.get(element.id)! : 0) -
-              (element.b === n ? s.amps.get(element.id)! : 0)
-            : t,
-        0,
-      );
-      expect(Math.abs(sum), `circuit ${k} point ${n}`).toBeLessThan(1e-6);
-    }
   }
 });

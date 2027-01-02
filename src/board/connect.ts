@@ -5,7 +5,7 @@ import { distance } from './geometry';
 import { hole, isRail, joinedHoles, railName, stripOf } from './holes';
 import { holeUnder, legLoc, locate, locName, parsePost, postLoc } from './locate';
 
-export interface Trace {
+interface Trace {
   /** Every joined hole, with its distance along the metal from the starting point. */
   holes: Map<string, number>;
   /** Pieces of metal reached, nearest first: strips, and posts on parts. */

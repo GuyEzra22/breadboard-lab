@@ -1,14 +1,7 @@
 import { between, combine, DEGREES, inverse, turned, type Turn } from '../../board/turn';
 import { CONTROLLER_LIGHT } from '../led-light';
-import {
-  voltsAcross,
-  voltsText,
-  type Answers,
-  type Memory,
-  type Model,
-  type ModelWarning,
-  type PartInput,
-} from '../model';
+import { chipVolts, powerWarnings, regulator, SUPPLY } from '../module-board';
+import { voltsAcross, type Answers, type Memory, type Model, type PartInput } from '../model';
 
 // The chip: MPU-6000/MPU-6050 datasheet, revision 3.4, and its register map, revision 4.0.
 const MIN_CHIP_VOLTS = 2.375;
@@ -25,12 +18,8 @@ const PULL_UP_OHMS = 2200;
 const AD0_OHMS = 4700;
 /** The power light with its 1K resistor: about 1.3 mA. */
 const LIGHT_OHMS = 2500;
-/** The shop says 3V to 5V. */
-const MAX_VOLTS = 5.5;
-// The print on its regulator doesn't say which type it is. These are typical for one this small.
-const DROPOUT_VOLTS = 0.1;
+/** Typical for a regulator this small. The print on it doesn't say which type it is. */
 const LIMIT_AMPS = 0.15;
-const IDLE_AMPS = 1e-5;
 
 const REGISTERS = 128;
 const CONFIG = 0x1a;
@@ -122,28 +111,15 @@ function write(registers: number[], register: number, value: number): number[] {
   return registers;
 }
 
-const chipVolts = (part: PartInput, answers: Pick<Answers, 'volts'>) =>
-  voltsAcross(part, answers, '#3V3', 'GND') ?? 0;
-
 const model: Model = {
   elements(part) {
     const registers = registersOf(part);
     const isAwake = registers && !isAsleep(registers);
-    const [supply, ground] = [part.leg('#3V3'), part.leg('GND')];
+    const [supply, ground] = [part.leg(SUPPLY), part.leg('GND')];
     const resistor = (id: string, a: string, b: string, ohms: number) =>
       ({ id, kind: 'resistor', a, b, ohms }) as const;
     return [
-      {
-        id: 'regulator',
-        kind: 'regulator',
-        input: part.leg('VCC'),
-        output: supply,
-        ground,
-        volts: 3.3,
-        dropout: DROPOUT_VOLTS,
-        limit: LIMIT_AMPS,
-        idle: IDLE_AMPS,
-      },
+      regulator(part, LIMIT_AMPS),
       resistor('chip', supply, ground, 3.3 / (isAwake ? AWAKE_AMPS : ASLEEP_AMPS)),
       resistor('light', supply, ground, LIGHT_OHMS),
       resistor('SCL', supply, part.leg('SCL'), PULL_UP_OHMS),
@@ -203,35 +179,12 @@ const model: Model = {
       text: registers ? describe(part, answers, registers) : 'It has no power.',
     };
   },
-  warnings(part, answers) {
-    const volts = voltsAcross(part, answers, 'VCC', 'GND') ?? 0;
-    const warnings: ModelWarning[] = [];
-    if (volts > MAX_VOLTS)
-      warnings.push({
-        id: 'too-high',
-        level: 'danger',
-        title: 'Too much voltage for the MPU6050',
-        text: `It gets ${voltsText(volts)}. It is made for 3V to 5V. Use the 3V3 pin of your board.`,
-      });
-    if (volts < -0.5)
-      warnings.push({
-        id: 'swapped',
-        level: 'danger',
-        title: 'The power of the MPU6050 is backwards',
-        text: 'A real one gets hot and breaks. VCC goes to + and GND goes to −.',
-      });
-    const tooHigh = ['SCL', 'SDA', 'AD0'].filter(
-      leg => (voltsAcross(part, answers, leg, 'GND') ?? 0) > MAX_LEG_VOLTS,
-    );
-    if (tooHigh.length)
-      warnings.push({
-        id: 'leg',
-        level: 'danger',
-        title: `Too much voltage on ${tooHigh.join(' and ')} of the MPU6050`,
-        text: 'These legs go straight to the chip, and it runs on 3.3V. Only VCC can take 5V.',
-      });
-    return warnings;
-  },
+  warnings: (part, answers) =>
+    powerWarnings(part, answers, {
+      name: 'the MPU6050',
+      legs: ['SCL', 'SDA', 'AD0'],
+      maxVolts: MAX_LEG_VOLTS,
+    }),
 };
 export default model;
 

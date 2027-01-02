@@ -2,7 +2,8 @@
 // its legs. The origin is the leg CS. The screen lies behind its legs.
 import * as THREE from 'three';
 import { HEIGHT, WIDTH } from '../../sim/screen';
-import { add, box, cyl, decal, FONT, gold, mat, metal } from '../build';
+import { box, cyl, decal, FONT, gold, mat, metal } from '../build';
+import { moduleBoard } from '../module-board';
 import type { LiveState, Shape } from '../shape';
 
 const LEGS = ['CS', 'DC', 'RST', 'SDA', 'SCL', 'VCC', 'GND'];
@@ -12,29 +13,18 @@ const HEADER = 1;
 const THICKNESS = 0.6;
 const TOP = HEADER + THICKNESS;
 const LEGS_Z = -MIDDLE.z;
-const HOLE_RADIUS = 0.6;
-const HOLES = { x: 6.1, z: 10.8 };
+const HOLES: [x: number, z: number][] = [
+  [-6.1, -10.8],
+  [-6.1, 10.8],
+  [6.1, -10.8],
+  [6.1, 10.8],
+];
 
 const GLASS = { w: 13.7, d: 18.6, h: 0.75, z: 0.2 };
 /** The dots themselves: 30.6 x 40.8 mm. */
 const DOTS = { w: 12.05, d: 16.06, z: 1.05 };
 /** The light behind the dots also shines through a little where they are black. */
 const BLACK_GLOW = 0.018;
-
-function circuitBoard(group: THREE.Object3D) {
-  const [w, d] = [SIZE.w / 2, SIZE.d / 2];
-  const outline = new THREE.Shape([
-    new THREE.Vector2(-w, -d),
-    new THREE.Vector2(w, -d),
-    new THREE.Vector2(w, d),
-    new THREE.Vector2(-w, d),
-  ]);
-  for (const x of [-HOLES.x, HOLES.x])
-    for (const z of [-HOLES.z, HOLES.z])
-      outline.holes.push(new THREE.Path().absarc(x, z, HOLE_RADIUS, 0, Math.PI * 2));
-  const solid = new THREE.ExtrudeGeometry(outline, { depth: THICKNESS, bevelEnabled: false });
-  add(group, solid, mat('#17191c', { roughness: 0.45 }), 0, TOP, 0).rotation.x = Math.PI / 2;
-}
 
 /** The surface that the picture is on. */
 function dots(group: THREE.Object3D) {
@@ -63,7 +53,13 @@ const shape: Shape = group => {
   board.position.set(MIDDLE.x, 0, MIDDLE.z);
   group.add(board);
 
-  circuitBoard(board);
+  moduleBoard(board, {
+    size: SIZE,
+    thickness: THICKNESS,
+    top: TOP,
+    color: '#17191c',
+    holes: HOLES,
+  });
   box(board, 6.96, HEADER, 0.96, mat('#1b1d20', { roughness: 0.6 }), 0, HEADER / 2, LEGS_Z);
   LEGS.forEach((_, x) => {
     cyl(board, 0.34, 0.03, gold(), x - MIDDLE.x, TOP + 0.01, LEGS_Z);

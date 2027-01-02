@@ -1,16 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/board/circuit';
-import { EXAMPLES } from '../src/board/examples';
 import { partDef } from '../src/parts';
 import { solve, type Element } from '../src/sim/solver';
 import { Timeline } from '../src/sim/timeline';
 import { whyDark } from '../src/sim/why-dark';
+import { change, exampleItems } from './helpers';
 
 const FRAME = 1 / 60;
-const itemsOf = (example: string) => EXAMPLES.find(({ name }) => name === example)!.items;
 
-const change = (items: Item[], id: string, changes: Partial<Item>) =>
-  items.map(item => (item.id === id ? { ...item, ...changes } : item));
 const titlesOf = (moments: ReturnType<typeof play>) => [
   ...new Set(moments.flatMap(({ warnings }) => warnings.map(({ title }) => title))),
 ];
@@ -58,7 +55,7 @@ describe('a capacitor in the solver', () => {
 });
 
 describe('the fading light', () => {
-  const items = itemsOf('Fading light');
+  const items = exampleItems('Fading light');
   const lightOf = (moments: ReturnType<typeof play>) =>
     moments.map(({ readings }) => readings.get('led')!.light!);
 
@@ -70,14 +67,11 @@ describe('the fading light', () => {
     expect(fading.at(-1)).toBe(0);
     expect(fading).toEqual([...fading].sort((a, b) => b - a));
   });
-  it('stands still once the capacitor is full', () => {
+  it('stands still once the capacitor is full, with no warning for the burst before that', () => {
     const moments = play(new Timeline(partDef), items, 0.5, ['button']);
     expect(moments[0]!.isChanging).toBe(true);
     expect(moments.at(-1)!.isChanging).toBe(false);
-  });
-  it('gives no warning for the short burst of current into an empty capacitor', () => {
-    const moments = play(new Timeline(partDef), items, 0.5, ['button']);
-    expect(moments.flatMap(({ warnings }) => warnings)).toEqual([]);
+    expect(titlesOf(moments)).toEqual([]);
   });
   it('starts with an empty capacitor after a reset', () => {
     const timeline = new Timeline(partDef);
@@ -140,7 +134,7 @@ describe('the fading light', () => {
 });
 
 describe('the blinking lights', () => {
-  const items = itemsOf('Blinking lights');
+  const items = exampleItems('Blinking lights');
   /** When the second light goes on, in seconds. */
   function startsOf(list: Item[], seconds: number) {
     const moments = play(new Timeline(partDef), list, seconds);

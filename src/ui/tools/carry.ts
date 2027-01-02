@@ -33,7 +33,7 @@ export class CarryTool implements Tool {
 
   move(event: PointerEvent) {
     const { app, highlight } = this.context;
-    const point = this.isOverBench(event) ? app.scene.pickSurface(event) : null;
+    const point = this.isOverBench(event) ? app.scene.picker.surface(event) : null;
     const picture = $('held');
     picture.hidden = !!point || !this.dragged;
     if (!point) {

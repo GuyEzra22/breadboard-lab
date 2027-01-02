@@ -7,7 +7,7 @@ import { add, dispose, H } from './build';
 import { slowDown, smooth } from './motion';
 import { StripView } from './strips';
 
-export type GlowKind = 'joined' | 'target' | 'blocked';
+type GlowKind = 'joined' | 'target' | 'blocked';
 const GLOW_COLORS: Record<GlowKind, THREE.Color> = {
   joined: new THREE.Color('#ffab12').multiplyScalar(1.7),
   target: new THREE.Color('#37e39a').multiplyScalar(1.6),

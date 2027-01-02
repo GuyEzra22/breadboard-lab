@@ -1,11 +1,10 @@
 // Shared state for the panels and the mouse handling.
 import { countLeft } from '../board/circuit';
 import { nets, trace } from '../board/connect';
-import { postLoc } from '../board/locate';
 import type { Editor } from '../board/history';
 import { feltAxes, FLAT, type Turn } from '../board/turn';
 import type { Library, Settings } from '../board/library';
-import { Programs, type Bench } from '../code/programs';
+import { benchOf, Programs } from '../code/programs';
 import { addToTray, partDef, PARTS, takeFromTray } from '../parts';
 import type { OwnPart } from '../parts/own';
 import type { PartDef } from '../parts/types';
@@ -263,23 +262,3 @@ export class App {
     return false;
   }
 }
-
-/** What a pin of a board gets, compared with the board's own GND. */
-export function legVolts(
-  { volts: voltsAt }: Pick<Simulation, 'volts'>,
-  id: string,
-  leg: string,
-): number | null {
-  const volts = voltsAt(postLoc(id, leg));
-  const ground = voltsAt(postLoc(id, 'GND'));
-  return volts === null || ground === null ? null : volts - ground;
-}
-
-/** What the programs get to know about the circuit. */
-export const benchOf = ({ phases, isChanging }: Simulation): Bench => ({
-  phases: phases.map(one => ({
-    phase: one.phase,
-    volts: (id, leg) => legVolts(one, id, leg),
-  })),
-  isChanging,
-});

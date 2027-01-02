@@ -43,7 +43,7 @@ export interface Moment {
   memories: ReadonlyMap<string, Memory>;
 }
 
-export interface PhaseVolts {
+interface PhaseVolts {
   /** From 0 to 1: when in the round it starts. */
   phase: number;
   volts(loc: string): number | null;
@@ -380,3 +380,14 @@ function tidyWarnings(warnings: Warning[]): Warning[] {
 
 export const dangerFirst = (warnings: Warning[]) =>
   [...warnings].sort((a, b) => Number(a.level === 'watch') - Number(b.level === 'watch'));
+
+/** What a pin of a board gets, compared with the board's own GND. */
+export function legVolts(
+  { volts: voltsAt }: Pick<Simulation, 'volts'>,
+  id: string,
+  leg: string,
+): number | null {
+  const volts = voltsAt(postLoc(id, leg));
+  const ground = voltsAt(postLoc(id, 'GND'));
+  return volts === null || ground === null ? null : volts - ground;
+}
